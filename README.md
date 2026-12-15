@@ -25,6 +25,7 @@ Las tres asignaturas se dan como una sola, así que las prácticas van todas jun
 | P11 | [El misterio de la Cripta Digital](p11/README.md) | Mini-CTF: servidor WebDAV con retos y base de datos alcanzada con túneles SSH |
 | P12 | [SRI & SAD, qué bonita unión](p12/README.md) | Proxy inverso, certificados, WebDAV, Docker a fondo, npm con Uptime Kuma y osTicket |
 | P13 | [Seguridad perimetral en OCI. Router Linux](p13/README.md) | Cortafuegos en dos capas en la nube (Security List e iptables) y un router Linux con NAT, DMZ y reenvío de puertos |
+| P14 | [Portainer. Manual de uso](p14/README.md) | Portainer detrás de un proxy con HTTPS, 11 ejercicios, escenario LAMP, segundo host con Agent, bastionado y copias con restauración probada |
 
 ## PI: Proyecto intermodular
 
