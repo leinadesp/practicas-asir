@@ -34,6 +34,35 @@ Portainer no es más que una interfaz sobre la API de Docker: todo lo que hace t
 8. **Portainer Agent** en mordor, con el puerto 9001 abierto solo a la IP del servidor y un `AGENT_SECRET` de 64 caracteres.
 9. **Seguridad, copias y actualización:** `no-new-privileges`, opciones de Host → Setup, copia cifrada de la interfaz, copia en frío del volumen, restauración probada y actualización a la última versión de la rama LTS.
 
+## Ejercicios guiados
+Los 11 ejercicios se hacen solo desde la interfaz y después se comprueban con la CLI. Los puertos se reparten (8081 a 8087) para que no choquen. Los tres primeros bloques son los que más importan: son los que enseñan cómo piensa Portainer.
+
+### Los más importantes
+**Ejercicio 5. Stack desde el editor web.** Es el método recomendado para desplegar aplicaciones. Se crea `practica1` con MariaDB y Adminer, cargando la base `dbCiberTools` de la P8 desde una carpeta del host.
+- Las contraseñas y el puerto van en *Environment variables*, no en el YAML.
+- La ruta del SQL tiene que ser **absoluta** del host: una relativa se resolvería dentro del contenedor de Portainer.
+- MariaDB necesita `--plugin-load-add=auth_ed25519` para cargar los usuarios del script.
+- Error real: desplegar sin variables deja a MariaDB reiniciándose en bucle; se arregla desde el editor del stack con el modo avanzado, sin borrarlo.
+- Adminer solo escucha en `127.0.0.1` y se usa por túnel SSH.
+
+**Ejercicio 6. Stack desde Git (GitOps).** El `compose.yaml` vive en un repositorio público y Portainer lo despliega y lo mantiene actualizado. Se crea un *source* con la URL del repositorio, se activa el polling de 1 minuto y se despliega. Prueba: un commit que cambia `nginx:1.27-alpine` por `nginx:1.28-alpine` provoca un redespliegue automático sin tocar Portainer. Es la idea de infraestructura como código: la fuente de la verdad es Git.
+
+**Ejercicio 9. Usuarios y permisos.** Se crea un equipo, un usuario estándar (no administrador), se le da acceso al entorno local y se cambia la propiedad del stack a *Restricted* para ese equipo. Al entrar con ese usuario en una ventana privada solo ve su stack y el apartado Administration no tiene nada debajo. Detalle clave: el equipo se crea antes que el usuario, y un usuario sin equipo no ve ningún entorno. Demuestra que el mismo Portainer enseña cosas distintas según quién entra.
+
+**Ejercicio 4. Red y volumen.** Se crea una red con subred y gateway propios y un volumen, y se recrea el contenedor usándolos. Al modificar el `index.html` y pulsar *Recreate*, el cambio **sigue ahí**, porque vive en el volumen y no en el contenedor. Es la prueba de persistencia que más se pregunta.
+
+**Ejercicio 8. Plantilla personalizada.** El stack del ejercicio 5 se convierte en plantilla y se despliega una segunda copia con otro nombre y otro puerto. Sin `container_name` en el compose, los contenedores toman el nombre del stack y las dos copias no chocan. Limitación de la versión usada: no se generan campos para las variables, así que se editan a mano en *Customize stack* y las contraseñas quedan en el YAML de esa copia.
+
+### El resto, en breve
+| Nº | Ejercicio | Qué se hace y qué enseña |
+|---|---|---|
+| 1 | Contenedor manual | Se crea un nginx con etiqueta, política `unless-stopped` y límite de 128 MB; `docker inspect` confirma cada valor |
+| 2 | Logs, consola y stats | Se cambia el `index.html` desde la consola del contenedor y se ven peticiones en los logs, incluidos escáneres de Internet porque el puerto estaba publicado en todas las interfaces |
+| 3 | Duplicate/Edit | Cambiar la configuración borra y recrea el contenedor, y se pierde lo escrito en su capa; Docker no edita contenedores existentes |
+| 7 | Imagen propia | Build desde un `.tar` con Dockerfile y un `index.html`, y exportación de la imagen como `.tar` |
+| 10 | Segundo host con Agent | Se desarrolla en el apartado del Agent: puerto 9001, secreto y cortafuegos |
+| 11 | Limpieza | Se eliminan stacks, contenedores, imágenes sin uso, caché y redes de prácticas anteriores, sin borrar volúmenes automáticamente |
+
 ## Comandos y configuración clave
 ### Compose de Portainer
 ```yaml
