@@ -2,7 +2,7 @@
 <!-- etiquetas: Docs as Code, Markdown, Mermaid, GitHub, GitBook, Trilium, Obsidian, Docker, Compose, WSL 2, Nginx Proxy Manager, ADR -->
 <!-- repo: https://github.com/leinadesp/DOCUMENTACION-PI-ASIR -->
 
-> **Estado:** terminada y ampliada el 10-12-2026. Como el proyecto final sobre el que documentar aún no está asignado, documento el propio despliegue de Trilium y Obsidian, que servirá de entorno reutilizable para el proyecto intermodular. La ampliación del enunciado pidió dos cosas más: desplegar Trilium en un servidor online (sauron) y publicar el repositorio como un GitBook.
+> **Estado:** terminada y ampliada el 10-12-2026 y el 15-12-2026 (autenticación en dos pasos). Como el proyecto final sobre el que documentar aún no está asignado, documento el propio despliegue de Trilium y Obsidian, que servirá de entorno reutilizable para el proyecto intermodular. La ampliación del enunciado pidió dos cosas más: desplegar Trilium en un servidor online (sauron) y publicar el repositorio como un GitBook.
 
 ## Objetivo
 Documentar un proyecto técnico con la filosofía **Docs as Code** (documentación en Markdown dentro del repositorio y diagramas como código) y, a la vez, comparar y poner en marcha herramientas de gestión del conocimiento (PKM) que sirvan de cuaderno de bitácora: decisiones, errores y su solución, reparto de tareas y actas.
@@ -55,8 +55,9 @@ Se usan para cosas distintas: **Obsidian** edita la documentación técnica que 
 3. Desplegué **Trilium** con Docker Compose en su propio directorio dentro de `stacks`.
 4. Instalé **Obsidian**, abrí el repositorio clonado como bóveda y añadí el plugin **Git**.
 5. Monté en Trilium la bitácora con cuatro bloques: gestión y planificación, arquitectura y diseño, operaciones e incidencias.
-6. Registré cuatro decisiones de arquitectura (ADR) y las incidencias.
+6. Registré cinco decisiones de arquitectura (ADR) y las incidencias.
 7. **Ampliación:** desplegué Trilium en el servidor **sauron**: registro A del subdominio, datos del portátil copiados con `scp`, stack en `/stacks/trilium` en la red `proxy` sin publicar puertos, y un *Proxy Host* en Nginx Proxy Manager con certificado de Let's Encrypt. Probé la persistencia y una copia de seguridad con script.
+8. **Ampliación:** activé la **autenticación en dos pasos (TOTP)** en el Trilium del servidor, con una aplicación de autenticación en el móvil y 8 códigos de recuperación guardados fuera del móvil (ADR-005).
 
 ## Comandos y configuración clave
 ```powershell
@@ -146,6 +147,30 @@ networks:
 
 Antes hace falta un **registro A** `trilium` hacia la IP pública del servidor en el DNS del dominio; sin él, el navegador no encuentra el servidor y Let's Encrypt no puede validar el dominio. Los scripts de la práctica son `deploy-trilium.sh` (despliegue), `backup-trilium.sh` (para el servicio, crea un `.tar.gz` de `trilium-data` y lo arranca) y `restore-trilium.sh` (restaura una copia conservando la carpeta anterior).
 
+### Autenticación en dos pasos (TOTP) en Trilium
+Trilium se protege solo con una contraseña, y al estar publicado en Internet a quien la adivine o la filtre le bastaría para leer y modificar toda la bitácora. **TOTP** (contraseña de un solo uso basada en el tiempo) añade un segundo factor: el servidor y la aplicación del móvil comparten un secreto, que se transmite una sola vez con un código QR, y ambos calculan el mismo código de 6 dígitos a partir de ese secreto y de la hora, que cambia cada pocos segundos. Hacen falta así dos factores: algo que se sabe (la contraseña) y algo que se tiene (el móvil).
+
+Requisitos:
+- Trilium **0.107.0 o superior**, la primera versión que pide el segundo factor también en las aplicaciones de escritorio y móvil (el despliegue usa la 0.108.0).
+- Una aplicación de autenticación compatible con TOTP (Google Authenticator, Microsoft Authenticator, Aegis…).
+- En **Opciones → Contraseña y autenticación**, el método *Iniciar sesión con* debe ser **Contraseña local**.
+
+Pasos:
+1. **Opciones → Contraseña y autenticación**: la sección *Autenticación en dos factores* aparece como Inactiva; pulsar **Configurar**.
+2. Escanear el código QR con la aplicación (o escribir el código manual) y teclear el código de 6 dígitos que genera. Hasta que no se confirma un código válido el TOTP no queda activado, así que no es posible bloquearse por error.
+3. Guardar los **8 códigos de recuperación** (Copiar o Descargar) en un sitio seguro y fuera del móvil, por ejemplo un gestor de contraseñas. Cada uno vale una sola vez y no vuelven a mostrarse. Marcar la casilla de confirmación y pulsar **Finalizar configuración**.
+4. Comprobar que el estado pasa a **Activa** y que quedan 8 de 8 códigos de recuperación.
+5. Refrescar la página: el inicio de sesión pide ahora la contraseña y el código de un solo uso (o un código de recuperación).
+
+| Situación | Qué pasa |
+|---|---|
+| Inicio de sesión | Contraseña y código de 6 dígitos de la aplicación; con *Recordarme* el navegador conserva la sesión |
+| Se pierde el móvil | Se entra con la contraseña y un código de recuperación, en el mismo campo del código de un solo uso |
+| Hay que cambiar los códigos | Desde las opciones se puede regenerar el juego (los anteriores dejan de valer) o quitar el 2FA y configurarlo de cero |
+| Dispositivo nuevo | Una aplicación de escritorio o móvil que se conecta por primera vez debe presentar también el segundo factor; los ya configurados siguen sincronizando |
+
+El QR y los códigos de recuperación son secretos del segundo factor, por eso no deben publicarse. Con esto, el acceso a la bitácora combina HTTPS con certificado válido, contraseña y segundo factor.
+
 ### Publicación con GitBook
 ```yaml
 # gitbook-docs.yaml (raíz del repositorio)
@@ -195,6 +220,7 @@ Los datos se contrastaron en las webs oficiales de cada herramienta el 22-11-202
 - Los datos están en `trilium-data` y se conservan al recrear el contenedor.
 - Creé una nota de prueba en Obsidian, la publiqué con el plugin Git y apareció en `docs/` con el mensaje de commit que genera el plugin.
 - GitHub dibuja los diagramas Mermaid de `docs/`, y Trilium los dibuja con la vista previa activada.
+- Tras activar el 2FA, el estado en las opciones es **Activa** con 8 de 8 códigos de recuperación; al refrescar, el inicio de sesión pide contraseña y código de un solo uso, y con ambos se accede a la bitácora con todo su contenido.
 
 ## Resultado
 Un repositorio con documentación técnica en `docs/`, una bitácora en Trilium con decisiones, errores y actas, y un flujo de trabajo en el que Obsidian publica en GitHub con dos órdenes.
@@ -207,6 +233,7 @@ Un repositorio con documentación técnica en `docs/`, una bitácora en Trilium 
 - **Límites del montaje:** un solo equipo y un usuario, sin colaboración en tiempo real, sin alta disponibilidad y con copias manuales.
 - **Un solo origen de verdad:** GitBook solo muestra lo que hay en Git (ADR-004); si se editara en GitBook habría que hacer **Git: Pull** en Obsidian para no pisar cambios.
 - **Servicios detrás del proxy:** un contenedor sin puertos publicados y con el HTTPS en Nginx Proxy Manager es más seguro que abrir el 8080, pero depende del DNS, del proxy y del servidor (ADR-003). Si se empezara con una instancia vacía, habría que crear el usuario de Trilium justo al activar el proxy, porque el asistente de alta se lo muestra a quien llegue primero.
+- **Segundo factor:** una contraseña robada o filtrada ya no basta para entrar a Trilium (ADR-005), pero pasa a depender del móvil y de los códigos de recuperación, que no vuelven a mostrarse. Trilium no tiene cuentas ni roles: el 2FA protege la única cuenta y, si se pierden a la vez el móvil y los códigos, la documentación oficial no describe cómo recuperar el acceso.
 - **Mejoras futuras:** copia de seguridad programada y revisión automática de la documentación con un flujo de GitHub Actions.
 
 ## Preguntas que pueden salir
@@ -224,6 +251,11 @@ Un repositorio con documentación técnica en `docs/`, una bitácora en Trilium 
 | ¿Qué es GitBook y cómo se conecta al repositorio? | Un servicio que publica documentación como sitio web. Con Git Sync lee `docs/` de la rama `main`, así que cada `push` actualiza el sitio |
 | ¿Por qué GitHub → GitBook y no al revés? | Porque la fuente de verdad es Git (Docs as Code). *Swap direction* habría sustituido el contenido del repositorio por el de GitBook, que estaba vacío |
 | ¿Qué hace `gitbook-docs.yaml`? | Describe la estructura del sitio: espacios, título y carpeta de contenido. Debe marcar un único espacio como principal con `default: true` |
+| ¿Qué es TOTP y por qué protege mejor que solo la contraseña? | Un código de 6 dígitos que la aplicación del móvil y el servidor calculan a la vez a partir de un secreto compartido y de la hora, y que cambia cada pocos segundos. Exige algo que se sabe y algo que se tiene; una contraseña robada ya no basta, y el código caduca |
+| ¿Cómo se comparte el secreto con el móvil? | Una sola vez, al configurarlo, con un código QR (o el código manual). Por eso la captura del QR no debe publicarse |
+| ¿Qué pasa si se pierde el móvil? | Se entra con la contraseña y un código de recuperación. Son 8, de un solo uso y no vuelven a mostrarse, así que deben guardarse fuera del móvil |
+| ¿Puede uno bloquearse por activar el 2FA? | No al configurarlo: hasta que no se confirma un código válido, el TOTP no queda activado |
+| ¿Qué versión de Trilium hace falta? | La 0.107.0 o superior, que es la primera que pide el segundo factor también en las aplicaciones de escritorio y móvil |
 | ¿Para qué sirve `.obsidian/` en el `.gitignore`? | Para no subir la configuración local del editor al repositorio |
 | ¿Por qué Trilium no se levanta tras reiniciar el equipo? | Porque Docker Desktop no ha arrancado todavía; hay que iniciarlo antes |
 
@@ -245,4 +277,5 @@ Un repositorio con documentación técnica en `docs/`, una bitácora en Trilium 
 - [Nginx Proxy Manager](https://nginxproxymanager.com)
 - [Let's Encrypt](https://letsencrypt.org)
 - [GitBook: Git Sync](https://gitbook.com/docs/docs-as-code/git-sync)
+- [Trilium: autenticación multifactor con TOTP](https://docs.triliumnotes.org/user-guide/setup/server/mfa)
 - [Documentación publicada en GitBook](https://leinadesp.gitbook.io/leinadesp-docs/)
