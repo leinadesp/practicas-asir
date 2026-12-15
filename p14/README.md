@@ -1,0 +1,231 @@
+# P14. Portainer. Manual de uso
+<!-- etiquetas: Portainer, Docker, Docker Compose, Stacks, GitOps, Portainer Agent, Nginx Proxy Manager, Let's Encrypt, LAMP, MariaDB, copias de seguridad, bastionado -->
+
+> **Estado:** terminada (diciembre de 2026). Contiene los datos reales de la práctica, pero con valores genéricos: `IP_DEL_SERVIDOR` es el VPS principal e `IP_DE_MORDOR` la instancia de Oracle Cloud.
+
+## Objetivo
+Desplegar **Portainer CE** como interfaz web de administración de Docker, detrás de un proxy inverso y con certificado válido, aprender a usarlo a fondo y llevarlo a un entorno real:
+
+1. Despliegue con Compose y con `docker run`, detrás de Nginx Proxy Manager (NPM) con HTTPS.
+2. Manual de uso con 11 ejercicios guiados, comprobados cada uno también por la línea de comandos.
+3. Escenario multicontenedor LAMP (Apache con PHP, MariaDB y phpMyAdmin).
+4. Segundo host administrado con **Portainer Agent**.
+5. Bastionado, copia de seguridad con restauración probada y actualización.
+
+## Cómo funciona
+```mermaid
+flowchart LR
+    NAV["Navegador"] -->|HTTPS 443| NPM["Nginx Proxy Manager<br/>portainer.trixieando.es"]
+    NPM -->|HTTPS 9443, red proxy| PT["Portainer CE<br/>(sin puertos publicados)"]
+    PT -->|docker.sock| D1["Docker del servidor"]
+    PT -->|"Agent 9001<br/>(secreto + cortafuegos)"| AG["Portainer Agent<br/>en mordor"]
+    AG --> D2["Docker de mordor"]
+```
+Portainer no es más que una interfaz sobre la API de Docker: todo lo que hace tiene su equivalente en la CLI. El contenedor no publica ningún puerto en el servidor; solo se llega a él por la red interna `proxy`, a través de NPM. Para el segundo host, Portainer abre la conexión hacia el Agent, que escucha en el puerto 9001 y solo acepta a quien conozca un secreto compartido.
+
+## Qué hice
+1. **Subdominio.** Registro A `portainer` (TTL 1 hora) hacia la IP del servidor, en el panel del dominio `trixieando.es`.
+2. **Despliegue con Compose** en `/stacks/portainer`: imagen `portainer-ce:lts`, volumen de datos y red externa `proxy`, sin `ports:`.
+3. **Despliegue con `docker run`** para demostrar la persistencia: se crea el administrador, se borra el contenedor y se relanza con el mismo volumen; no vuelve a pedir el alta.
+4. **Proxy Host en NPM** hacia `portainer:9443` (esquema https), con certificado de Let's Encrypt, Force SSL, HTTP/2 y WebSockets.
+5. **Alta del administrador** con el *setup token* de los logs, usuario propio y contraseña de al menos 12 caracteres.
+6. **Manual de uso** y 11 ejercicios: contenedor manual, logs/consola/stats, Duplicate/Edit, red y volumen, stack desde el editor web, stack desde Git, imagen propia, plantilla personalizada, usuarios y permisos, segundo host con Agent y limpieza.
+7. **Escenario LAMP** (stack con Apache+PHP, MariaDB y phpMyAdmin) con un CRUD propio sobre la base `dbCiberTools` de la P8.
+8. **Portainer Agent** en mordor, con el puerto 9001 abierto solo a la IP del servidor y un `AGENT_SECRET` de 64 caracteres.
+9. **Seguridad, copias y actualización:** `no-new-privileges`, opciones de Host → Setup, copia cifrada de la interfaz, copia en frío del volumen, restauración probada y actualización a la última versión de la rama LTS.
+
+## Comandos y configuración clave
+### Compose de Portainer
+```yaml
+# /stacks/portainer/compose.yaml
+services:
+  portainer:
+    image: portainer/portainer-ce:lts
+    container_name: portainer
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer_data:/data
+    networks:
+      - proxy        # sin "ports:", solo se entra por NPM
+volumes:
+  portainer_data:
+networks:
+  proxy:
+    external: true
+```
+- Sin `ports:` el contenedor no abre nada en el servidor. Un `9443:9443` a secas lo expondría a Internet y se saltaría el proxy.
+- Con Compose el volumen se llama `portainer_portainer_data` (lleva delante el nombre del proyecto); con `docker run`, `portainer_data`. Son volúmenes distintos.
+
+```bash
+docker network ls | grep proxy
+mkdir -p /stacks/portainer && cd /stacks/portainer
+docker compose config          # valida el YAML
+docker compose up -d
+docker compose ps
+```
+
+### Mismo contenedor con `docker run`
+```bash
+docker run -d --name portainer \
+  --restart unless-stopped \
+  --network proxy \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v portainer_data:/data \
+  portainer/portainer-ce:lts
+```
+
+### Setup token y contraseña olvidada
+```bash
+docker logs portainer --tail 20          # el token es la línea setup_token=
+docker restart portainer                 # si pasan 5 minutos sin crear el usuario
+
+# Contraseña de administrador perdida
+cd /stacks/portainer
+docker compose down
+docker run --rm -v portainer_portainer_data:/data portainer/helper-reset-password
+docker compose up -d
+```
+
+### Proxy Host en NPM
+| Campo | Valor |
+|---|---|
+| Domain Names | `portainer.trixieando.es` |
+| Scheme | `https` |
+| Forward Hostname / Port | `portainer` / `9443` |
+| Block Common Exploits | activado |
+| Websockets Support | activado |
+| SSL | certificado nuevo de Let's Encrypt, Force SSL y HTTP/2 |
+
+### Equivalencias entre la interfaz y la CLI
+| En Portainer | Comando Docker |
+|---|---|
+| Containers → Logs | `docker logs -f` |
+| Containers → Console | `docker exec -it <c> sh` |
+| Containers → Stats | `docker stats` / `docker top` |
+| Containers → Duplicate/Edit | `docker rm -f` + `docker run` con nuevos parámetros |
+| Images → Pull / Build | `docker pull` / `docker build` |
+| Images → Export / Import | `docker save` / `docker load` |
+| Networks → Add | `docker network create` |
+| Volumes → Add | `docker volume create` |
+| Stacks → Add stack | `docker compose up -d` |
+| Events | `docker events` |
+
+### Stack con MariaDB y Adminer (ejercicio 5)
+```yaml
+# Los valores sensibles se rellenan en "Environment variables" del stack, no en el YAML
+services:
+  db:
+    image: mariadb:lts
+    restart: unless-stopped
+    command: --plugin-load-add=auth_ed25519   # lo exige el DCL de dbCiberTools
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${MARIADB_DATABASE}
+      MARIADB_USER: ${MARIADB_USER}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+      - /stacks/practica1/sql:/docker-entrypoint-initdb.d:ro   # ruta absoluta del host
+  adminer:
+    image: adminer
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ADMINER_PORT}:8080"      # solo local, se entra por túnel SSH
+volumes:
+  db_data:
+```
+
+### GitOps (ejercicio 6)
+El `compose.yaml` vive en un repositorio público de GitHub. En Portainer 2.45 se crea un *source* reutilizable con la URL del repositorio, se activa el *polling* (intervalo `1m`) en el source y se despliega el stack desde ahí. Al cambiar la imagen de `nginx:1.27-alpine` a `nginx:1.28-alpine` con un commit, el stack se redespliega solo en menos de un minuto.
+
+### Portainer Agent en el segundo host
+```bash
+# En el segundo host: el puerto 9001 solo se abre a la IP del servidor
+sudo iptables -I INPUT -p tcp -s IP_DEL_SERVIDOR --dport 9001 -j ACCEPT
+# (y la misma regla de entrada en la Security List de Oracle Cloud, origen IP_DEL_SERVIDOR/32)
+
+# Secreto: se lee sin que se vea ni quede en el historial
+read -rsp "AGENT_SECRET: " AS; echo
+echo "longitud: ${#AS}"      # debe salir 64
+```
+En el servidor se comprueba la conectividad con `timeout 3 bash -c '</dev/tcp/IP_DE_MORDOR/9001'` y en Administration → Environments → Add environment se elige Docker Standalone, **Agent**, nombre, `IP_DE_MORDOR:9001` y una etiqueta.
+
+### Copia de seguridad y restauración probada
+```bash
+# Copia en frío del volumen, con Portainer parado
+docker compose down
+docker run --rm -v portainer_portainer_data:/data -v $(pwd):/backup alpine \
+  tar czf /backup/portainer_data.tgz -C /data .
+docker compose up -d
+
+# Prueba: restaurar en un volumen nuevo y arrancar un Portainer de prueba solo en local
+docker volume create portainer_restore_test
+docker run --rm -v portainer_restore_test:/data -v $(pwd):/backup alpine \
+  tar xzf /backup/portainer_data.tgz -C /data
+docker run -d --name portainer-test -p 127.0.0.1:9100:9000 \
+  -v portainer_restore_test:/data portainer/portainer-ce:lts
+curl -s http://127.0.0.1:9100/api/system/status
+```
+La copia de la interfaz (Settings → Back up Portainer) se hace con *Password Protect* y da un `.tar.gz.encrypted` con usuarios, equipos, entornos y stacks, pero no con los contenedores.
+
+## Problemas y soluciones
+| Problema | Causa | Solución |
+|---|---|---|
+| Portainer se bloquea al crear el administrador | Pasaron más de 5 minutos desde el arranque | `docker restart portainer` y token nuevo |
+| El stack de MariaDB se reinicia en bucle | Se desplegó sin variables de entorno y MariaDB no inicializa sin contraseña de root | Rellenar las variables (modo avanzado) y *Update the stack* |
+| La carga del SQL de `dbCiberTools` falla | El script crea usuarios con `ed25519` y la imagen no carga el plugin | `command: --plugin-load-add=auth_ed25519` |
+| El `./sql` del compose no se encuentra | En stacks del editor web las rutas relativas se resuelven dentro del contenedor de Portainer | Ruta absoluta del host |
+| Se pierden los cambios hechos desde la consola | Duplicate/Edit borra y recrea el contenedor | Guardar lo importante en un volumen |
+| «port is already allocated» | Puerto ocupado por un contenedor de otra práctica | Comprobar con `ss` o `docker ps` y elegir otro |
+| Las variables de la plantilla no generan campos | Limitación de la versión usada | Escribirlas a mano en *Customize stack* (quedan en el YAML de esa copia) |
+| La web del LAMP dice `using password: NO` | El servicio web usaba una variable sin definir | Misma contraseña en los dos servicios |
+| Agent «already paired» | El Agent arrancó sin secreto por escribir el valor dentro del prompt de `read` | Comprobar longitud 64 y que el log no avise de «not set»; si un secreto se ve en pantalla, se regenera |
+| Un stack de la consola sale como *Limited* | Portainer no tiene su `compose.yaml` | Se puede ver y parar, pero para editarlo hay que crearlo desde Portainer |
+
+## Cómo lo comprobé
+- `docker compose ps` y `docker ps`: Portainer sin puertos publicados; `ss -tlnp` no muestra el 9443, 9000 ni 8000 en el host.
+- `docker inspect` en cada ejercicio (política de reinicio, memoria, etiquetas, redes y volúmenes).
+- Persistencia: se borra el contenedor y vuelve el login, no el alta.
+- GitOps: el commit nuevo aparece en el stack y `docker ps` muestra la imagen nueva.
+- Permisos: un usuario estándar solo ve el stack que se le asignó, y Administration no tiene opciones debajo.
+- Agent: desde Home se entra en el segundo host y se navega por sus volúmenes con Browse.
+- Copia: el Portainer de prueba migra la base de la versión anterior y lista los usuarios y equipos originales.
+
+## Resultado
+Portainer funcionando en un subdominio con HTTPS válido, sin puertos expuestos, administrando dos servidores Docker desde una sola interfaz, con usuarios con permisos limitados, copias hechas y una restauración que se ha probado de verdad.
+
+## Lo aprendido
+- Portainer es cómodo, pero **quien entra en él controla todo el Docker del host**: su contraseña vale lo mismo que la de root.
+- Los datos viven en el volumen, no en el contenedor; por eso se puede recrear o actualizar sin perderlos.
+- Una copia no sirve hasta que se ha probado a restaurar, y conviene hacerlo en un volumen aparte.
+- Los secretos no van en el YAML del stack ni en capturas; si se ve uno, se rota.
+- Publicar puertos en `127.0.0.1` y entrar por túnel SSH evita escáneres de Internet.
+
+## Preguntas que pueden salir
+**¿Qué implica montar `/var/run/docker.sock` en un contenedor?** Da acceso a la API de Docker: se pueden crear contenedores privilegiados y montar el sistema de ficheros del host, o sea, ser root en la máquina. Para hosts remotos se usa el Agent protegido con secreto y cortafuegos.
+
+**¿Diferencia entre conectar un entorno por Agent y por Edge Agent?** Con el Agent, Portainer abre la conexión al puerto 9001 del host remoto, que tiene que ser alcanzable. Con el Edge Agent es el remoto quien inicia la conexión hacia Portainer, útil detrás de NAT o cortafuegos.
+
+**¿Por qué un stack creado con `docker compose` en la consola aparece como *Limited*?** Porque Portainer lo detecta por las etiquetas de Compose, pero no tiene su fichero `compose.yaml`; sin él no puede editarlo ni redesplegarlo.
+
+**¿Qué pasa con los datos si se borra el contenedor? ¿Y si se borra el volumen?** Con el contenedor no pasa nada. Con el volumen se pierden usuarios y ajustes y hay que repetir el alta con un setup token nuevo.
+
+**¿Para qué sirve el setup token?** Evita que cualquiera que llegue a la web antes que el administrador cree el usuario y se quede con Docker.
+
+**¿Por qué no se publica el puerto 9443?** Para que la única entrada sea el proxy con HTTPS válido y no quede otra puerta abierta a Internet.
+
+**¿Cómo se comprueba una copia de seguridad?** Restaurándola en un volumen nuevo y arrancando un Portainer de prueba; si reconoce los usuarios, la copia vale.
+
+## Fuentes
+- [Documentación de Portainer](https://docs.portainer.io)
+- [Imagen portainer-ce en Docker Hub](https://hub.docker.com/r/portainer/portainer-ce)
+- [Imagen portainer/agent](https://hub.docker.com/r/portainer/agent)
+- [Contenedor para restablecer la contraseña](https://hub.docker.com/r/portainer/helper-reset-password)
+- [Referencia de la CLI de Docker](https://docs.docker.com/reference/cli/docker/)
+- [Docker Compose](https://docs.docker.com/compose/)
+- [Nginx Proxy Manager](https://nginxproxymanager.com)
+- [Let's Encrypt](https://letsencrypt.org/docs/)
+- [Repositorio de GitOps usado](https://github.com/leinadesp/portainer-gitops)
