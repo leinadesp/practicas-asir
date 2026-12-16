@@ -66,11 +66,85 @@ Los 11 ejercicios se hacen solo desde la interfaz y después se comprueban con l
 | 11 | Limpieza | Se eliminan stacks, contenedores, imágenes sin uso, caché y redes de prácticas anteriores, sin borrar volúmenes automáticamente |
 
 ## Escenarios multicontenedor: LAMP con PHP y con Flask
-Se despliegan dos versiones del mismo escenario, con Apache, MariaDB, phpMyAdmin y un CRUD sobre la base `dbCiberTools`. En las siglas LAMP la «P» puede ser PHP, Perl o Python, así que con Flask la pila sigue siendo LAMP.
+### Qué es un escenario multicontenedor y por qué se hace así
+Una aplicación real casi nunca es un solo programa: hay un servidor web, una base de datos y herramientas de administración. En Docker cada contenedor lleva **un solo servicio**, y la aplicación se forma conectando varios contenedores. Eso permite actualizar, reiniciar o sustituir cada pieza por separado (cambiar PHP por Python sin tocar la base de datos, por ejemplo) y ver en los logs quién falla. Lo que une las piezas es un **stack** de Compose: un único fichero `compose.yaml` que describe contenedores, redes y volúmenes y que Portainer despliega con un clic.
+
+El escenario que pide la práctica es una pila **LAMP** con tres servicios y un CRUD (crear, leer, actualizar y borrar registros) sobre la base `dbCiberTools` de la P8:
+
+| Servicio | Imagen | Para qué sirve | ¿Publica puerto? |
+|---|---|---|---|
+| `db` | `mariadb:11` | Guarda los datos en el volumen `lamp14_db` y carga el SQL inicial | No, solo lo ven los otros contenedores |
+| `web` | `lamp-php:1.0` (propia) | Apache con PHP: la aplicación CRUD | `127.0.0.1:8086`, por túnel SSH |
+| `phpmyadmin` | `phpmyadmin:5` | Administrar la base desde el navegador | `127.0.0.1:8093`, por túnel SSH |
+
+### Las ideas clave del `compose.yaml`
+```yaml
+services:
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    command: --plugin-load-add=auth_ed25519      # lo exige el SQL de dbCiberTools
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}  # valores en "Environment variables" del stack
+      MARIADB_DATABASE: dbCiberTools
+      MARIADB_USER: webapp
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - lamp14_db:/var/lib/mysql                  # los datos sobreviven al contenedor
+      - /stacks/lamp14/sql:/docker-entrypoint-initdb.d:ro   # SQL inicial, ruta absoluta
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 10
+  web:
+    image: lamp-php:1.0
+    depends_on:
+      db:
+        condition: service_healthy                # espera a que la base esté lista
+    environment:
+      DB_HOST: db                                 # el nombre del servicio es el nombre de red
+      DB_NAME: dbCiberTools
+      DB_USER: webapp
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "127.0.0.1:8086:80"                       # solo local
+  phpmyadmin:
+    image: phpmyadmin:5
+    depends_on:
+      - db
+    environment:
+      PMA_HOST: db
+    ports:
+      - "127.0.0.1:8093:80"
+volumes:
+  lamp14_db:
+```
+- **Red automática y DNS por nombre.** Compose crea una red para el stack y mete en ella los tres contenedores. Dentro, cada servicio se encuentra por su nombre: la web se conecta a `db`, no a una IP, y no hace falta saber qué dirección le tocó.
+- **La base no publica ningún puerto.** Solo es alcanzable desde los otros contenedores de la red del stack; desde Internet o desde el propio host no se puede llegar a ella.
+- **`127.0.0.1:` delante del puerto** hace que el servicio escuche solo en el propio servidor. Sin ese prefijo, `8086:80` lo abriría a todo Internet. Para verlo se usa un túnel SSH.
+- **`depends_on` con `service_healthy`.** `depends_on` a secas solo espera a que el contenedor *arranque*, y MariaDB tarda en estar lista. El `healthcheck` comprueba que acepta conexiones y la web no arranca hasta entonces.
+- **Volumen con nombre.** Los datos viven en `lamp14_db`, no en el contenedor: se puede recrear la base sin perderlos.
+- **Carga inicial.** Todo `.sql` de `/docker-entrypoint-initdb.d` se ejecuta *solo la primera vez*, cuando el volumen está vacío. Por eso la ruta es del host y absoluta (en un stack del editor web una relativa se resolvería dentro del contenedor de Portainer).
+- **Variables de entorno.** Las contraseñas no se escriben en el YAML sino en *Environment variables* del stack (`${DB_PASSWORD}`); la misma variable se usa en `db` y en `web`, que es lo que evita el error de contraseña distinta.
+- **Imagen propia.** La oficial `php:apache` no trae la extensión `pdo_mysql`, así que se construye `lamp-php:1.0` con ella y con el CRUD dentro.
+
+### Qué crea Portainer al desplegarlo
+Al pulsar *Deploy the stack*, Compose crea una red, un volumen y tres contenedores, todos con el nombre del stack por delante (`<stack>_default`, `<stack>_lamp14_db`, `<stack>-db-1`…). Por eso un stack no se puede renombrar: el nombre ya está en los recursos. Desde Portainer, el stack se puede parar, editar y actualizar entero, que es lo que lo diferencia de contenedores sueltos.
+```bash
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'       # db healthy, web y phpmyadmin running
+docker network ls | grep default                                      # red propia del stack
+docker volume ls                                                      # volumen de la base de datos
+docker exec -it <stack>-db-1 mariadb -uwebapp -p dbCiberTools -e 'SELECT COUNT(*) FROM herramientas;'
+```
+
+### Del LAMP con PHP al LAMP con Flask
+En las siglas LAMP la «P» puede ser PHP, Perl o Python, así que con Flask la pila sigue siendo LAMP. Se mantiene la misma base y phpMyAdmin, pero cambian dos cosas: la aplicación es Python y Apache pasa a ser un **proxy inverso** delante de ella, para publicarla con un subdominio y HTTPS.
+
 | Aspecto | `lam14` (PHP) | `flask14` (Python) |
 |---|---|---|
 | Aplicación | `index.php` en la imagen `lamp-php:1.0` | `app.py` con Flask y PyMySQL, imagen `flask-app:1.0` |
 | Servidor web | Apache con PHP en el mismo contenedor | Apache `httpd:2.4` como proxy inverso y la app con Gunicorn |
+| Servicios | 3 contenedores | 4 contenedores: apache, app, db y phpmyadmin |
 | Acceso al CRUD | Túnel SSH al 8086 | `https://flask.trixieando.es` por NPM, con Let's Encrypt y contraseña |
 | phpMyAdmin | `127.0.0.1:8093` por túnel | `127.0.0.1:8095` por túnel |
 
