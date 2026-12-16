@@ -9,8 +9,9 @@ Desplegar **Portainer CE** como interfaz web de administración de Docker, detr�
 1. Despliegue con Compose y con `docker run`, detrás de Nginx Proxy Manager (NPM) con HTTPS.
 2. Manual de uso con 11 ejercicios guiados, comprobados cada uno también por la línea de comandos.
 3. Escenario multicontenedor LAMP (Apache con PHP, MariaDB y phpMyAdmin).
-4. Segundo host administrado con **Portainer Agent**.
-5. Bastionado, copia de seguridad con restauración probada y actualización.
+4. Segundo escenario con Flask en lugar de PHP, publicado por subdominio y protegido con contraseña.
+5. Segundo host administrado con **Portainer Agent**.
+6. Bastionado, copia de seguridad con restauración probada y actualización.
 
 ## Cómo funciona
 ```mermaid
@@ -30,7 +31,8 @@ Portainer no es más que una interfaz sobre la API de Docker: todo lo que hace t
 4. **Proxy Host en NPM** hacia `portainer:9443` (esquema https), con certificado de Let's Encrypt, Force SSL, HTTP/2 y WebSockets.
 5. **Alta del administrador** con el *setup token* de los logs, usuario propio y contraseña de al menos 12 caracteres.
 6. **Manual de uso** y 11 ejercicios: contenedor manual, logs/consola/stats, Duplicate/Edit, red y volumen, stack desde el editor web, stack desde Git, imagen propia, plantilla personalizada, usuarios y permisos, segundo host con Agent y limpieza.
-7. **Escenario LAMP** (stack con Apache+PHP, MariaDB y phpMyAdmin) con un CRUD propio sobre la base `dbCiberTools` de la P8.
+7. **Escenario LAMP** (stack con Apache+PHP, MariaDB y phpMyAdmin) con un CRUD propio sobre la base `dbCiberTools` de la P8, y su **ampliación con Flask** (`flask14`): Apache como proxy inverso, Gunicorn, subdominio con HTTPS y contraseña.
+   - Antes, una **prueba de App Templates** con WordPress.
 8. **Portainer Agent** en mordor, con el puerto 9001 abierto solo a la IP del servidor y un `AGENT_SECRET` de 64 caracteres.
 9. **Seguridad, copias y actualización:** `no-new-privileges`, opciones de Host → Setup, copia cifrada de la interfaz, copia en frío del volumen, restauración probada y actualización a la última versión de la rama LTS.
 
@@ -62,6 +64,37 @@ Los 11 ejercicios se hacen solo desde la interfaz y después se comprueban con l
 | 7 | Imagen propia | Build desde un `.tar` con Dockerfile y un `index.html`, y exportación de la imagen como `.tar` |
 | 10 | Segundo host con Agent | Se desarrolla en el apartado del Agent: puerto 9001, secreto y cortafuegos |
 | 11 | Limpieza | Se eliminan stacks, contenedores, imágenes sin uso, caché y redes de prácticas anteriores, sin borrar volúmenes automáticamente |
+
+## Escenarios multicontenedor: LAMP con PHP y con Flask
+Se despliegan dos versiones del mismo escenario, con Apache, MariaDB, phpMyAdmin y un CRUD sobre la base `dbCiberTools`. En las siglas LAMP la «P» puede ser PHP, Perl o Python, así que con Flask la pila sigue siendo LAMP.
+| Aspecto | `lam14` (PHP) | `flask14` (Python) |
+|---|---|---|
+| Aplicación | `index.php` en la imagen `lamp-php:1.0` | `app.py` con Flask y PyMySQL, imagen `flask-app:1.0` |
+| Servidor web | Apache con PHP en el mismo contenedor | Apache `httpd:2.4` como proxy inverso y la app con Gunicorn |
+| Acceso al CRUD | Túnel SSH al 8086 | `https://flask.trixieando.es` por NPM, con Let's Encrypt y contraseña |
+| phpMyAdmin | `127.0.0.1:8093` por túnel | `127.0.0.1:8095` por túnel |
+
+```mermaid
+flowchart LR
+    NAV["Navegador"] -->|HTTPS| NPM["NPM<br/>flask.trixieando.es<br/>+ Access List"]
+    NPM -->|HTTP, red proxy| AP["Apache 2.4<br/>proxy inverso"]
+    AP -->|HTTP 8000| FL["Gunicorn + Flask"]
+    FL -->|SQL 3306| DB[("MariaDB<br/>dbCiberTools")]
+    PMA["phpMyAdmin<br/>127.0.0.1:8095"] -->|SQL| DB
+```
+- Ni Apache, ni la app, ni la base publican puertos en el servidor: Apache solo se alcanza por la red `proxy`, y la app y la base, por la red interna del stack. El único puerto publicado es el 8095 de phpMyAdmin, en `127.0.0.1`.
+- La imagen de Apache activa `proxy_module` y `proxy_http_module` e incluye un fichero que reenvía todo a Gunicorn. La app corre con un usuario sin privilegios y versiones fijas de Flask, Gunicorn y PyMySQL.
+- Las contraseñas se leen de variables definidas en el stack de Portainer, no del YAML; la base espera a estar `healthy` antes de arrancar la app.
+- `app.py` usa consultas parametrizadas, valida el tipo contra una lista, avisa si la letra o el nombre ya existen y escribe en el pie el sistema desde el que se sirve.
+- **Pruebas:** alta, edición, duplicado y borrado desde la web; un dato creado en la web aparece en phpMyAdmin y al revés; una consulta SQL por tipo (suma 29 con las filas de prueba); la clave primaria rechaza una letra repetida; limpieza hasta volver a las 26 filas.
+- **Linux y Apache:** el pie de la web muestra Debian 13 y el kernel del host, porque los contenedores comparten kernel. La cabecera `Server` del navegador es la de NPM; el Apache de detrás se consulta con `docker exec flask14-apache-1 httpd -M`.
+- **Protección:** la app no tiene login y la web es pública, así que se añade una **Access List de NPM** (autenticación básica) al Proxy Host; sin credenciales el servidor responde 401, sin tocar el código.
+
+### Prueba de App Templates: WordPress
+Las App Templates solo se explican en el enunciado, así que se prueba una. La plantilla de WordPress es de tipo stack (WordPress y MySQL) y solo pide el nombre del stack y la contraseña de root.
+- No hay campo para el puerto: Docker asigna uno aleatorio que **cambia cada vez que se recrea el contenedor**. Error real: se probó el puerto previsto y no respondía; se mira con `docker ps`.
+- Se instala WordPress, se crea y publica una entrada y se borra el stack enseguida. *Remove* no elimina los volúmenes: se borran después desde Volumes, junto con tres anónimos sin uso.
+- Conclusión: sirve para probar una aplicación, no para dejarla (sin HTTPS, puerto aleatorio y fuera de la red `proxy`).
 
 ## Comandos y configuración clave
 ### Compose de Portainer
@@ -210,6 +243,7 @@ La copia de la interfaz (Settings → Back up Portainer) se hace con *Password P
 | Se pierden los cambios hechos desde la consola | Duplicate/Edit borra y recrea el contenedor | Guardar lo importante en un volumen |
 | «port is already allocated» | Puerto ocupado por un contenedor de otra práctica | Comprobar con `ss` o `docker ps` y elegir otro |
 | Las variables de la plantilla no generan campos | Limitación de la versión usada | Escribirlas a mano en *Customize stack* (quedan en el YAML de esa copia) |
+| El puerto de la plantilla no responde | Las App Templates asignan puertos aleatorios que cambian al recrear | `docker ps` para ver el actual; no dejarla desplegada |
 | La web del LAMP dice `using password: NO` | El servicio web usaba una variable sin definir | Misma contraseña en los dos servicios |
 | Agent «already paired» | El Agent arrancó sin secreto por escribir el valor dentro del prompt de `read` | Comprobar longitud 64 y que el log no avise de «not set»; si un secreto se ve en pantalla, se regenera |
 | Un stack de la consola sale como *Limited* | Portainer no tiene su `compose.yaml` | Se puede ver y parar, pero para editarlo hay que crearlo desde Portainer |
@@ -257,4 +291,6 @@ Portainer funcionando en un subdominio con HTTPS válido, sin puertos expuestos,
 - [Docker Compose](https://docs.docker.com/compose/)
 - [Nginx Proxy Manager](https://nginxproxymanager.com)
 - [Let's Encrypt](https://letsencrypt.org/docs/)
+- [Imagen oficial de httpd](https://hub.docker.com/_/httpd)
+- [Flask](https://flask.palletsprojects.com) y [Gunicorn](https://gunicorn.org)
 - [Repositorio de GitOps usado](https://github.com/leinadesp/portainer-gitops)
