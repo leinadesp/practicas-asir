@@ -1,5 +1,5 @@
 # P14. Portainer. Manual de uso
-<!-- etiquetas: Portainer, Docker, Docker Compose, Stacks, GitOps, Portainer Agent, Nginx Proxy Manager, Let's Encrypt, LAMP, MariaDB, copias de seguridad, bastionado -->
+<!-- etiquetas: Portainer, Docker, Docker Compose, Stacks, GitOps, Portainer Agent, Edge Agent, Nginx Proxy Manager, Let's Encrypt, LAMP, MariaDB, copias de seguridad, bastionado -->
 
 > **Estado:** terminada (diciembre de 2026). Contiene los datos reales de la práctica, pero con valores genéricos: `IP_DEL_SERVIDOR` es el VPS principal e `IP_DE_MORDOR` la instancia de Oracle Cloud.
 
@@ -10,7 +10,7 @@ Desplegar **Portainer CE** como interfaz web de administración de Docker, detr�
 2. Manual de uso con 11 ejercicios guiados, comprobados cada uno también por la línea de comandos.
 3. Escenario multicontenedor LAMP (Apache con PHP, MariaDB y phpMyAdmin).
 4. Segundo escenario con Flask en lugar de PHP, publicado por subdominio y protegido con contraseña.
-5. Segundo host administrado con **Portainer Agent**.
+5. Segundo host administrado con **Portainer Agent** y, después, con **Edge Agent** (el mismo servidor por el camino inverso).
 6. Bastionado, copia de seguridad con restauración probada y actualización.
 
 ## Cómo funciona
@@ -20,6 +20,7 @@ flowchart LR
     NPM -->|HTTPS 9443, red proxy| PT["Portainer CE<br/>(sin puertos publicados)"]
     PT -->|docker.sock| D1["Docker del servidor"]
     PT -->|"Agent 9001<br/>(secreto + cortafuegos)"| AG["Portainer Agent<br/>en mordor"]
+    EA["Edge Agent<br/>en mordor"] -.->|"túnel inverso 8000<br/>(solo desde mordor)"| PT
     AG --> D2["Docker de mordor"]
 ```
 Portainer no es más que una interfaz sobre la API de Docker: todo lo que hace tiene su equivalente en la CLI. El contenedor no publica ningún puerto en el servidor; solo se llega a él por la red interna `proxy`, a través de NPM. Para el segundo host, Portainer abre la conexión hacia el Agent, que escucha en el puerto 9001 y solo acepta a quien conozca un secreto compartido.
@@ -33,7 +34,7 @@ Portainer no es más que una interfaz sobre la API de Docker: todo lo que hace t
 6. **Manual de uso** y 11 ejercicios: contenedor manual, logs/consola/stats, Duplicate/Edit, red y volumen, stack desde el editor web, stack desde Git, imagen propia, plantilla personalizada, usuarios y permisos, segundo host con Agent y limpieza.
 7. **Escenario LAMP** (stack con Apache+PHP, MariaDB y phpMyAdmin) con un CRUD propio sobre la base `dbCiberTools` de la P8, y su **ampliación con Flask** (`flask14`): Apache como proxy inverso, Gunicorn, subdominio con HTTPS y contraseña.
    - Antes, una **prueba de App Templates** con WordPress.
-8. **Portainer Agent** en mordor, con el puerto 9001 abierto solo a la IP del servidor y un `AGENT_SECRET` de 64 caracteres.
+8. **Portainer Agent** y **Edge Agent** en mordor: el Agent con el puerto 9001 abierto solo a la IP del servidor y un `AGENT_SECRET` de 64 caracteres, y el Edge Agent con el 8000 limitado a la IP de mordor y cerrado al terminar.
 9. **Seguridad, copias y actualización:** `no-new-privileges`, opciones de Host → Setup, copia cifrada de la interfaz, copia en frío del volumen, restauración probada y actualización a la última versión de la rama LTS.
 
 ## Ejercicios guiados
@@ -62,7 +63,7 @@ Los 11 ejercicios se hacen solo desde la interfaz y después se comprueban con l
 | 2 | Logs, consola y stats | Se cambia el `index.html` desde la consola del contenedor y se ven peticiones en los logs, incluidos escáneres de Internet porque el puerto estaba publicado en todas las interfaces |
 | 3 | Duplicate/Edit | Cambiar la configuración borra y recrea el contenedor, y se pierde lo escrito en su capa; Docker no edita contenedores existentes |
 | 7 | Imagen propia | Build desde un `.tar` con Dockerfile y un `index.html`, y exportación de la imagen como `.tar` |
-| 10 | Segundo host con Agent | Se desarrolla en el apartado del Agent: puerto 9001, secreto y cortafuegos |
+| 10 | Segundo host con Agent y Edge Agent | Se desarrolla en el apartado del Agent y del Edge Agent: puerto 9001 y secreto, y el túnel inverso por el 8000 |
 | 11 | Limpieza | Se eliminan stacks, contenedores, imágenes sin uso, caché y redes de prácticas anteriores, sin borrar volúmenes automáticamente |
 
 ## Escenarios multicontenedor: LAMP con PHP y con Flask
@@ -169,6 +170,61 @@ Las App Templates solo se explican en el enunciado, así que se prueba una. La p
 - No hay campo para el puerto: Docker asigna uno aleatorio que **cambia cada vez que se recrea el contenedor**. Error real: se probó el puerto previsto y no respondía; se mira con `docker ps`.
 - Se instala WordPress, se crea y publica una entrada y se borra el stack enseguida. *Remove* no elimina los volúmenes: se borran después desde Volumes, junto con tres anónimos sin uso.
 - Conclusión: sirve para probar una aplicación, no para dejarla (sin HTTPS, puerto aleatorio y fuera de la red `proxy`).
+
+## Agent y Edge Agent: las dos formas de añadir un segundo host
+Un agente de Portainer es un contenedor pequeño que se instala en el servidor que se quiere administrar: recibe las órdenes de Portainer y las ejecuta contra el Docker local, de modo que no hace falta abrir el socket de Docker a la red. La diferencia entre las dos formas está en **quién inicia la conexión**.
+
+| Aspecto | Agent | Edge Agent Standard |
+|---|---|---|
+| Quién inicia la conexión | Portainer, hacia el agente | El agente, hacia Portainer |
+| Puertos necesarios | El 9001 del host remoto, abierto a la IP de Portainer | En Portainer, el 9443 (API) y el 8000 (túnel); en el host remoto, ninguno de entrada |
+| Identificación | `AGENT_SECRET` compartido | Clave Edge propia del entorno y el `AGENT_SECRET` del servidor |
+| Cuándo usarlo | Servidores accesibles desde Portainer (IP pública, misma red o VPN) | Equipos detrás de NAT o de un cortafuegos que no admite conexiones entrantes |
+| Estado en Portainer | `Up` mientras responde | `Heartbeat` mientras el agente llama a Portainer (cada 5 segundos) |
+| En esta práctica | Entorno `mordor` | Entorno `mordor-edge` (el mismo servidor, visto por el otro camino) |
+
+```mermaid
+flowchart LR
+    subgraph A["Agent: Portainer llama al agente"]
+        P1["Portainer"] -->|"TCP 9001"| G1["Agent<br/>(host remoto)"]
+    end
+    subgraph E["Edge Agent: el agente llama a Portainer"]
+        G2["Edge Agent<br/>(host remoto)"] -->|"HTTPS 443: consulta cada 5 s"| P2["Portainer"]
+        G2 -->|"TCP 8000: túnel inverso"| P2
+    end
+```
+En el Edge Agent el agente consulta la API de Portainer cada pocos segundos y, cuando se entra a administrar el entorno, abre hacia Portainer un **túnel inverso** por el que le llegan las órdenes. En modo *Standard* ese túnel se abre **bajo demanda**, y por eso el entorno aparece en `Heartbeat` y no en `Up` hasta que se usa.
+
+### Edge Agent paso a paso
+Se añade el mismo servidor por segunda vez como entorno nuevo (`mordor-edge`), sin tocar el Agent, para comparar los dos caminos sobre el mismo Docker. La API se alcanza por `https://portainer.trixieando.es` (a través de NPM, con certificado válido, así que el 9443 sigue sin publicarse); el túnel por el **8000** sí hay que publicarlo, porque NPM solo hace proxy de HTTP.
+
+1. **Comprobar que el host remoto puede salir.** La conexión sale hacia el servidor de Portainer por el 443 y el 8000. La Security List de Oracle permite toda la salida; el cortafuegos del host tiene la salida en `DROP` con unos pocos puertos permitidos, y se comprueba que el 443 responde. El agente va dentro de un contenedor y su tráfico sale por la cadena **FORWARD** de Docker, no por OUTPUT, así que no hace falta abrir nada en el host remoto para el 8000.
+2. **Publicar el 8000 en el servidor de Portainer:** se añade `ports: "8000:8000"` al servicio y se recrea el contenedor; los datos están en el volumen y solo hay unos segundos sin acceso.
+3. **Limitar el 8000 a la IP del host remoto.** Un puerto publicado es alcanzable desde todo Internet y los puertos que publica Docker **se saltan `ufw`**, así que se filtra en la cadena `DOCKER-USER`, que Docker consulta antes que sus propias reglas. El `ACCEPT` se inserta el último para que quede el primero:
+```bash
+iptables  -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j DROP
+iptables  -I DOCKER-USER -p tcp -s IP_DE_MORDOR -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j ACCEPT
+ip6tables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8000 --ctdir ORIGINAL -j DROP
+iptables -S DOCKER-USER      # comprobar el orden
+```
+`--ctorigdstport 8000` identifica la conexión por su puerto original, y `--ctdir ORIGINAL` hace que la regla solo mire los paquetes de ida; sin esa opción el `DROP` descartaría también las respuestas del contenedor (que no vienen de la IP permitida) y la conexión no se completaría. Las reglas no sobreviven a un reinicio, lo deseable en una prueba. Desde otro equipo el ping llega, pero el 8000 no responde.
+4. **Crear el entorno Edge.** Administration → Environments → Add environment → Docker Standalone → Start Wizard → **Edge Agent Standard**, nombre `mordor-edge`, *Portainer API server URL* `https://portainer.trixieando.es` y *Allow self-signed certs* apagado (el certificado de NPM es válido; el comando lleva `EDGE_INSECURE_POLL=0`). Portainer muestra el `docker run` con la clave Edge; hasta que se ejecute, el entorno sale en rojo (`Down`). **La clave Edge es una credencial:** si se muestra donde no debe, se borra el entorno y se crea otro.
+5. **Lanzar el agente en el host remoto.** Antes se comprueba que los nombres no chocan con el Agent existente (`portainer_edge_agent` frente a `portainer_agent`, y que el volumen `portainer_agent_data` no existe). El comando se pega tras escribir `sudo` con un espacio delante para que Bash no lo guarde en el historial; sus valores los pone Portainer:
+```bash
+sudo docker run -d \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /var/lib/docker/volumes:/var/lib/docker/volumes \
+  -v /:/host -v portainer_agent_data:/data \
+  --restart always \
+  -e EDGE=1 -e EDGE_ID=<id del entorno> -e EDGE_KEY=<clave Edge> \
+  -e EDGE_INSECURE_POLL=0 -e AGENT_SECRET=<secreto del servidor> \
+  --name portainer_edge_agent portainer/agent:2.45.5
+sudo docker logs portainer_edge_agent --tail 20      # confirma la conexión al túnel
+```
+Como el comando lleva secretos, después se borra su entrada del historial (`history -d NÚMERO` y `history -w`) y se limpia la pantalla con `clear`.
+6. **Comprobar y usar el entorno.** Portainer muestra `mordor` en `Up` y `mordor-edge` en `Heartbeat`. Los detalles del entorno enseñan la API, el túnel (la misma URL con el puerto 8000), el identificador y la frecuencia de consulta (5 s). Se entra y se administra como cualquier otro entorno; como es el mismo Docker visto por dos caminos, los dos entornos muestran la misma cuenta de contenedores.
+7. **¿Hace falta abrir algo en el host remoto?** Una prueba con `curl` desde el propio host sí pasa por la cadena OUTPUT y necesita una regla temporal; el agente **no** la necesita porque su tráfico sale por FORWARD. La regla se quita y todo lo comprobado se hizo ya sin ella.
+8. **Cerrar el 8000 al terminar.** Se quita el bloque `ports:` del compose, se recrea el contenedor (`docker compose up -d`) y se borran las tres reglas de `DOCKER-USER` (`iptables -D` y `ip6tables -D`). Con el 8000 cerrado, `mordor-edge` pasa a `Down` y `mordor` sigue funcionando por el Agent.
 
 ## Comandos y configuración clave
 ### Compose de Portainer
@@ -319,6 +375,7 @@ La copia de la interfaz (Settings → Back up Portainer) se hace con *Password P
 | Las variables de la plantilla no generan campos | Limitación de la versión usada | Escribirlas a mano en *Customize stack* (quedan en el YAML de esa copia) |
 | El puerto de la plantilla no responde | Las App Templates asignan puertos aleatorios que cambian al recrear | `docker ps` para ver el actual; no dejarla desplegada |
 | La web del LAMP dice `using password: NO` | El servicio web usaba una variable sin definir | Misma contraseña en los dos servicios |
+| Una regla `DROP` en `DOCKER-USER` corta la conexión del Edge Agent | Sin `--ctdir ORIGINAL` también se descartan las respuestas del contenedor | Identificar la conexión por `--ctorigdstport` y mirar solo los paquetes de ida |
 | Agent «already paired» | El Agent arrancó sin secreto por escribir el valor dentro del prompt de `read` | Comprobar longitud 64 y que el log no avise de «not set»; si un secreto se ve en pantalla, se regenera |
 | Un stack de la consola sale como *Limited* | Portainer no tiene su `compose.yaml` | Se puede ver y parar, pero para editarlo hay que crearlo desde Portainer |
 
@@ -328,6 +385,7 @@ La copia de la interfaz (Settings → Back up Portainer) se hace con *Password P
 - Persistencia: se borra el contenedor y vuelve el login, no el alta.
 - GitOps: el commit nuevo aparece en el stack y `docker ps` muestra la imagen nueva.
 - Permisos: un usuario estándar solo ve el stack que se le asignó, y Administration no tiene opciones debajo.
+- Edge Agent: `mordor-edge` en `Heartbeat`, el puerto 8000 solo responde desde la IP permitida (desde otro equipo el ping llega y el 8000 no) y los logs del agente confirman el túnel; al cerrar el 8000 pasa a `Down`.
 - Agent: desde Home se entra en el segundo host y se navega por sus volúmenes con Browse.
 - Copia: el Portainer de prueba migra la base de la versión anterior y lista los usuarios y equipos originales.
 
@@ -344,6 +402,10 @@ Portainer funcionando en un subdominio con HTTPS válido, sin puertos expuestos,
 ## Preguntas que pueden salir
 **¿Qué implica montar `/var/run/docker.sock` en un contenedor?** Da acceso a la API de Docker: se pueden crear contenedores privilegiados y montar el sistema de ficheros del host, o sea, ser root en la máquina. Para hosts remotos se usa el Agent protegido con secreto y cortafuegos.
 
+**¿Cómo se limita a una sola IP un puerto publicado por Docker?** Con reglas en la cadena `DOCKER-USER` (`ufw` no sirve, Docker lo salta), identificando la conexión por `--ctorigdstport` y mirando solo los paquetes de ida con `--ctdir ORIGINAL` para no cortar las respuestas.
+
+**¿Por qué el Edge Agent no necesita una regla de salida en el host con la salida en DROP?** Porque corre en un contenedor y su tráfico sale por la cadena FORWARD de Docker, no por OUTPUT, que es la que filtra el cortafuegos del host.
+
 **¿Diferencia entre conectar un entorno por Agent y por Edge Agent?** Con el Agent, Portainer abre la conexión al puerto 9001 del host remoto, que tiene que ser alcanzable. Con el Edge Agent es el remoto quien inicia la conexión hacia Portainer, útil detrás de NAT o cortafuegos.
 
 **¿Por qué un stack creado con `docker compose` en la consola aparece como *Limited*?** Porque Portainer lo detecta por las etiquetas de Compose, pero no tiene su fichero `compose.yaml`; sin él no puede editarlo ni redesplegarlo.
@@ -359,6 +421,8 @@ Portainer funcionando en un subdominio con HTTPS válido, sin puertos expuestos,
 ## Fuentes
 - [Documentación de Portainer](https://docs.portainer.io)
 - [Imagen portainer-ce en Docker Hub](https://hub.docker.com/r/portainer/portainer-ce)
+- [Portainer: instalar el Edge Agent Standard](https://docs.portainer.io/admin/environments/add/docker/edge)
+- [Docker: filtrado de paquetes y cortafuegos (DOCKER-USER)](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 - [Imagen portainer/agent](https://hub.docker.com/r/portainer/agent)
 - [Contenedor para restablecer la contraseña](https://hub.docker.com/r/portainer/helper-reset-password)
 - [Referencia de la CLI de Docker](https://docs.docker.com/reference/cli/docker/)
