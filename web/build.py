@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =====================================================================
-# build.py  -  Versión 2.5
+# build.py  -  Versión 2.6
 # Genera la web (varias páginas, tema oscuro, sin dependencias externas
 # en el navegador) a partir de los README.md del repositorio:
 #
@@ -47,6 +47,7 @@
 #   ISO … (guías anteriores).
 #
 # Historial de cambios:
+#   v2.6 (21-12-2026) Buscador en todas las páginas (buscador.json) y versión imprimible / PDF.
 #   v2.5 (02-12-2026) Tres bloques: S&S&S (prácticas), PI (proyecto intermodular)
 #                     e ISO (guías anteriores). Sin SAD, SRI y ADA en la portada.
 #   v2.4 (02-12-2026) Sección «Proyecto intermodular» (carpetas piNN) y
@@ -60,7 +61,8 @@
 #   v2.0 (26-11-2026) Varias páginas, tema oscuro, menú lateral, filtro,
 #                     botón de copiar y resaltado de código.
 # =====================================================================
-import argparse, datetime, html, re, shutil, sys
+import argparse, datetime, html, json, re, shutil, sys
+from html.parser import HTMLParser
 from pathlib import Path
 from string import Template
 
@@ -278,6 +280,11 @@ BASE = Template("""<!DOCTYPE html>
   <button class="menu" type="button" aria-expanded="false" aria-label="Mostrar u ocultar el panel de prácticas"><span class="icono">&#9776;</span><span class="txt">Prácticas</span></button>
   <a class="marca" href="index.html">ASIR<span>/</span>prácticas</a>
   <span class="espacio"></span>
+  <form class="buscar" role="search" onsubmit="return false">
+    <input id="buscar" type="search" placeholder="Buscar (pulsa /)" autocomplete="off" aria-label="Buscar en toda la web">
+    <div id="resultados" hidden></div>
+  </form>
+  <button class="imprimir" type="button" onclick="window.print()" title="Imprimir esta página o guardarla como PDF">PDF</button>
   <a class="enlace" href="index.html">Inicio</a>
   <a class="enlace" href="$repo">GitHub</a>
   <a class="enlace" href="https://danielcastilla.es">danielcastilla.es</a>
@@ -549,6 +556,51 @@ def pagina_404():
                                 repo=REPO, cuerpo=cuerpo, fecha=fecha, scripts="")
 
 
+# --- Índice del buscador ------------------------------------------------------
+class _Troceador(HTMLParser):
+    """Parte una página en secciones (cada h1/h2/h3 con id) y saca su texto plano."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.h1 = ""; self.secs = []; self.act = None
+        self.en_main = 0; self.saltar = 0; self.cab = None; self.cab_txt = []
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "main": self.en_main += 1
+        if not self.en_main: return
+        if tag in ("script", "style") or (tag == "pre" and "mermaid" in a.get("class", "")): self.saltar += 1
+        if tag in ("h1", "h2", "h3"):
+            self.cab = tag; self.cab_txt = []
+            self.act = {"id": a.get("id", ""), "s": "", "x": []} if tag != "h1" else self.act
+    def handle_endtag(self, tag):
+        if tag == "main" and self.en_main: self.en_main -= 1
+        if tag in ("script", "style") or tag == "pre" and self.saltar: self.saltar = max(0, self.saltar - 1)
+        if tag == self.cab:
+            t = " ".join("".join(self.cab_txt).split())
+            if tag == "h1" and not self.h1: self.h1 = t
+            elif tag != "h1" and self.act is not None:
+                self.act["s"] = t; self.secs.append(self.act)
+            self.cab = None
+    def handle_data(self, d):
+        if not self.en_main or self.saltar: return
+        if self.cab: self.cab_txt.append(d)
+        if self.act is not None and self.cab is None: self.act["x"].append(d)
+
+
+def construir_indice():
+    entradas = []
+    for f in sorted(SALIDA.glob("*.html")):
+        if f.name in ("404.html", "index.html"): continue
+        t = _Troceador(); t.feed(f.read_text(encoding="utf-8"))
+        if not t.h1: continue
+        for sec in t.secs:
+            texto = " ".join(" ".join(sec["x"]).split())
+            if not texto and not sec["s"]: continue
+            entradas.append({"u": f.name + ("#" + sec["id"] if sec["id"] else ""), "p": t.h1,
+                             "s": sec["s"], "x": texto})
+    (SALIDA / "buscador.json").write_text(json.dumps(entradas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return len(entradas)
+
+
 # --- Escritura --------------------------------------------------------------
 if SALIDA.exists():
     shutil.rmtree(SALIDA)
@@ -574,6 +626,7 @@ for i, g in enumerate(guias):
     if imagenes.is_dir():
         shutil.copytree(imagenes, SALIDA / "img" / g["carpeta"])
 (SALIDA / "404.html").write_text(pagina_404(), encoding="utf-8")
+n_indice = construir_indice()
 if (WEB / "CNAME").exists():
     shutil.copy(WEB / "CNAME", SALIDA / "CNAME")
 
@@ -581,4 +634,5 @@ if (WEB / "CNAME").exists():
 # a la carpeta publicada: dejamos aquí una copia de la portada.
 shutil.copy(SALIDA / "index.html", WEB / "index.html")
 
+print(f"Índice del buscador: {n_indice} secciones")
 print(f"Generadas {len(practicas) + len(proyecto) + len(extras) + len(guias) + 2} páginas en {SALIDA}")

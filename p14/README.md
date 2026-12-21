@@ -42,6 +42,7 @@ Los 11 ejercicios se hacen solo desde la interfaz y después se comprueban con l
 
 ### Los más importantes
 **Ejercicio 5. Stack desde el editor web.** Es el método recomendado para desplegar aplicaciones. Se crea `practica1` con MariaDB y Adminer, cargando la base `dbCiberTools` de la P8 desde una carpeta del host.
+
 - Las contraseñas y el puerto van en *Environment variables*, no en el YAML.
 - La ruta del SQL tiene que ser **absoluta** del host: una relativa se resolvería dentro del contenedor de Portainer.
 - MariaDB necesita `--plugin-load-add=auth_ed25519` para cargar los usuarios del script.
@@ -167,6 +168,7 @@ flowchart LR
 
 ### Prueba de App Templates: WordPress
 Las App Templates solo se explican en el enunciado, así que se prueba una. La plantilla de WordPress es de tipo stack (WordPress y MySQL) y solo pide el nombre del stack y la contraseña de root.
+
 - No hay campo para el puerto: Docker asigna uno aleatorio que **cambia cada vez que se recrea el contenedor**. Error real: se probó el puerto previsto y no respondía; se mira con `docker ps`.
 - Se instala WordPress, se crea y publica una entrada y se borra el stack enseguida. *Remove* no elimina los volúmenes: se borran después desde Volumes, junto con tres anónimos sin uso.
 - Conclusión: sirve para probar una aplicación, no para dejarla (sin HTTPS, puerto aleatorio y fuera de la red `proxy`).
@@ -208,6 +210,7 @@ ip6tables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8000 --ctdir ORIGIN
 iptables -S DOCKER-USER      # comprobar el orden
 ```
 `--ctorigdstport 8000` identifica la conexión por su puerto original, y `--ctdir ORIGINAL` hace que la regla solo mire los paquetes de ida; sin esa opción el `DROP` descartaría también las respuestas del contenedor (que no vienen de la IP permitida) y la conexión no se completaría. Las reglas no sobreviven a un reinicio, lo deseable en una prueba. Desde otro equipo el ping llega, pero el 8000 no responde.
+
 4. **Crear el entorno Edge.** Administration → Environments → Add environment → Docker Standalone → Start Wizard → **Edge Agent Standard**, nombre `mordor-edge`, *Portainer API server URL* `https://portainer.trixieando.es` y *Allow self-signed certs* apagado (el certificado de NPM es válido; el comando lleva `EDGE_INSECURE_POLL=0`). Portainer muestra el `docker run` con la clave Edge; hasta que se ejecute, el entorno sale en rojo (`Down`). **La clave Edge es una credencial:** si se muestra donde no debe, se borra el entorno y se crea otro.
 5. **Lanzar el agente en el host remoto.** Antes se comprueba que los nombres no chocan con el Agent existente (`portainer_edge_agent` frente a `portainer_agent`, y que el volumen `portainer_agent_data` no existe). El comando se pega tras escribir `sudo` con un espacio delante para que Bash no lo guarde en el historial; sus valores los pone Portainer:
 ```bash
@@ -222,6 +225,7 @@ sudo docker run -d \
 sudo docker logs portainer_edge_agent --tail 20      # confirma la conexión al túnel
 ```
 Como el comando lleva secretos, después se borra su entrada del historial (`history -d NÚMERO` y `history -w`) y se limpia la pantalla con `clear`.
+
 6. **Comprobar y usar el entorno.** Portainer muestra `mordor` en `Up` y `mordor-edge` en `Heartbeat`. Los detalles del entorno enseñan la API, el túnel (la misma URL con el puerto 8000), el identificador y la frecuencia de consulta (5 s). Se entra y se administra como cualquier otro entorno; como es el mismo Docker visto por dos caminos, los dos entornos muestran la misma cuenta de contenedores.
 7. **¿Hace falta abrir algo en el host remoto?** Una prueba con `curl` desde el propio host sí pasa por la cadena OUTPUT y necesita una regla temporal; el agente **no** la necesita porque su tráfico sale por FORWARD. La regla se quita y todo lo comprobado se hizo ya sin ella.
 8. **Cerrar el 8000 al terminar.** Se quita el bloque `ports:` del compose, se recrea el contenedor (`docker compose up -d`) y se borran las tres reglas de `DOCKER-USER` (`iptables -D` y `ip6tables -D`). Con el 8000 cerrado, `mordor-edge` pasa a `Down` y `mordor` sigue funcionando por el Agent.

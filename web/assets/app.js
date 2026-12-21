@@ -1,6 +1,6 @@
 /* =====================================================================
    app.js  -  Versión 1.0
-   Cuatro detalles: botón «Copiar» en los bloques de código, panel lateral
+   Cinco detalles (el quinto es el buscador): botón «Copiar» en los bloques de código, panel lateral
    desplegable, filtro de prácticas en la portada y posición del panel lateral. Sin librerías.
    ===================================================================== */
 (function () {
@@ -96,5 +96,109 @@
       });
       if (vacio) vacio.style.display = visibles ? "none" : "block";
     });
+  }
+
+  // 5) Buscador en toda la web: carga buscador.json la primera vez que se usa
+  var caja = document.getElementById("buscar");
+  var lista = document.getElementById("resultados");
+  if (caja && lista) {
+    var datos = null, cargando = false, activo = -1, enlaces = [];
+    var norm = function (t) {
+      return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    };
+    var cargar = function (despues) {
+      if (datos) return despues();
+      if (cargando) return;
+      cargando = true;
+      fetch("buscador.json").then(function (r) { return r.json(); }).then(function (d) {
+        datos = d.map(function (e) { e.nt = norm(e.p + " " + e.s); e.nx = norm(e.x); return e; });
+        despues();
+      }).catch(function () {
+        lista.hidden = false;
+        lista.innerHTML = '<p class="sin">El buscador necesita abrir la web desde un servidor (no desde un archivo local).</p>';
+      });
+    };
+    var esc = function (t) {
+      return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    };
+    var resalta = function (t, palabras) {
+      var r = esc(t), n = norm(t), marcas = [];
+      palabras.forEach(function (p) {
+        var i = n.indexOf(p);
+        while (i !== -1) { marcas.push([i, i + p.length]); i = n.indexOf(p, i + p.length); }
+      });
+      marcas.sort(function (a, b) { return a[0] - b[0]; });
+      var fusion = [];
+      marcas.forEach(function (m) {
+        var u = fusion[fusion.length - 1];
+        if (u && m[0] <= u[1]) u[1] = Math.max(u[1], m[1]); else fusion.push(m.slice());
+      });
+      var salida = "", pos = 0;
+      fusion.forEach(function (m) {
+        salida += esc(t.slice(pos, m[0])) + "<mark>" + esc(t.slice(m[0], m[1])) + "</mark>";
+        pos = m[1];
+      });
+      return salida + esc(t.slice(pos));
+    };
+    var trozo = function (e, palabras) {
+      var n = e.nx, i = -1;
+      for (var k = 0; k < palabras.length; k++) {
+        var f = n.indexOf(palabras[k]);
+        if (f !== -1 && (i === -1 || f < i)) i = f;
+      }
+      var ini = Math.max(0, (i === -1 ? 0 : i) - 50);
+      var t = e.x.slice(ini, ini + 170);
+      return (ini > 0 ? "… " : "") + t + (ini + 170 < e.x.length ? " …" : "");
+    };
+    var buscar = function () {
+      var q = norm(caja.value.trim());
+      activo = -1; enlaces = [];
+      if (q.length < 2) { lista.hidden = true; lista.innerHTML = ""; return; }
+      var palabras = q.split(/\s+/).filter(Boolean);
+      var res = [];
+      datos.forEach(function (e) {
+        var punt = 0;
+        for (var k = 0; k < palabras.length; k++) {
+          var p = palabras[k], en_t = e.nt.indexOf(p) !== -1, en_x = e.nx.indexOf(p);
+          if (!en_t && en_x === -1) return;
+          punt += (en_t ? 10 : 0) + (en_x !== -1 ? 1 + Math.min(5, e.nx.split(p).length - 1) : 0);
+        }
+        if (norm(e.s).indexOf(q) !== -1) punt += 15;
+        res.push([punt, e]);
+      });
+      res.sort(function (a, b) { return b[0] - a[0]; });
+      lista.hidden = false;
+      if (!res.length) { lista.innerHTML = '<p class="sin">Sin resultados para «' + esc(caja.value) + '».</p>'; return; }
+      lista.innerHTML = res.slice(0, 12).map(function (r) {
+        var e = r[1];
+        return '<a href="' + e.u + '"><span class="pg">' + esc(e.p) + '</span>' +
+               '<span class="sc">' + resalta(e.s || e.p, palabras) + '</span>' +
+               '<span class="tz">' + resalta(trozo(e, palabras), palabras) + '</span></a>';
+      }).join("") + (res.length > 12 ? '<p class="sin">' + res.length + ' resultados; se muestran los 12 mejores.</p>' : "");
+      enlaces = Array.prototype.slice.call(lista.querySelectorAll("a"));
+    };
+    var mover = function (d) {
+      if (!enlaces.length) return;
+      if (activo >= 0) enlaces[activo].classList.remove("sel");
+      activo = (activo + d + enlaces.length) % enlaces.length;
+      enlaces[activo].classList.add("sel");
+      enlaces[activo].scrollIntoView({ block: "nearest" });
+    };
+    caja.addEventListener("focus", function () { cargar(function () { if (caja.value) buscar(); }); });
+    caja.addEventListener("input", function () { cargar(buscar); });
+    caja.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); mover(1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); mover(-1); }
+      else if (e.key === "Enter") { var a = enlaces[activo >= 0 ? activo : 0]; if (a) location.href = a.getAttribute("href"); }
+      else if (e.key === "Escape") { lista.hidden = true; caja.blur(); }
+    });
+    document.addEventListener("keydown", function (e) {
+      var t = (e.target.tagName || "").toLowerCase();
+      if (e.key === "/" && t !== "input" && t !== "textarea") { e.preventDefault(); caja.focus(); caja.select(); }
+    });
+    document.addEventListener("click", function (e) {
+      if (!e.target.closest(".buscar")) lista.hidden = true;
+    });
+    lista.addEventListener("click", function () { lista.hidden = true; });
   }
 })();

@@ -151,11 +151,13 @@ Antes hace falta un **registro A** `trilium` hacia la IP pública del servidor e
 Trilium se protege solo con una contraseña, y al estar publicado en Internet a quien la adivine o la filtre le bastaría para leer y modificar toda la bitácora. **TOTP** (contraseña de un solo uso basada en el tiempo) añade un segundo factor: el servidor y la aplicación del móvil comparten un secreto, que se transmite una sola vez con un código QR, y ambos calculan el mismo código de 6 dígitos a partir de ese secreto y de la hora, que cambia cada pocos segundos. Hacen falta así dos factores: algo que se sabe (la contraseña) y algo que se tiene (el móvil).
 
 Requisitos:
+
 - Trilium **0.107.0 o superior**, la primera versión que pide el segundo factor también en las aplicaciones de escritorio y móvil (el despliegue usa la 0.108.0).
 - Una aplicación de autenticación compatible con TOTP (Google Authenticator, Microsoft Authenticator, Aegis…).
 - En **Opciones → Contraseña y autenticación**, el método *Iniciar sesión con* debe ser **Contraseña local**.
 
 Pasos:
+
 1. **Opciones → Contraseña y autenticación**: la sección *Autenticación en dos factores* aparece como Inactiva; pulsar **Configurar**.
 2. Escanear el código QR con la aplicación (o escribir el código manual) y teclear el código de 6 dígitos que genera. Hasta que no se confirma un código válido el TOTP no queda activado, así que no es posible bloquearse por error.
 3. Guardar los **8 códigos de recuperación** (Copiar o Descargar) en un sitio seguro y fuera del móvil, por ejemplo un gestor de contraseñas. Cada uno vale una sola vez y no vuelven a mostrarse. Marcar la casilla de confirmación y pulsar **Finalizar configuración**.
@@ -263,6 +265,7 @@ Claude Desktop arranca los servidores a partir de `claude_desktop_config.json`. 
 
 ### Trilium con MCP
 Servidor: `triliumnext-mcp`, que se ejecuta con `npx`, habla con ETAPI y admite permisos de solo lectura o de lectura y escritura.
+
 1. **Copia de seguridad previa** de la bitácora con `backup-trilium.sh`, porque el conector puede modificarla. El primer intento falló con *Permission denied* (el script perdió el permiso de ejecución al subirlo desde Windows); se arregla con `chmod +x`.
 2. **Token de ETAPI:** Opciones → ETAPI → Crear nuevo token, con el nombre `claude-mcp`. Trilium guarda solo el hash y lo muestra una única vez.
 3. **Node.js:** `node -v` devuelve v22.14.0.
@@ -283,6 +286,7 @@ Servidor: `triliumnext-mcp`, que se ejecuta con `npx`, habla con ETAPI y admite 
 }
 ```
 `PERMISSIONS` fija el nivel de acceso: `READ` solo busca y lee; `READ;WRITE` permite también crear y editar. Se empezó con `READ` y se cambió a `READ;WRITE` solo para la prueba de escritura.
+
 5. **Comprobación:** tras cerrar Claude Desktop del todo y abrirlo, el servidor aparece *En ejecución*. **Lectura:** se pidió buscar el ADR-005 y resumirlo, y devolvió contexto, decisión, alternativas y consecuencias. **Escritura:** se pidió crear una nota hija de «Actas de reuniones» con la herramienta *Create note*, y la nota apareció en la bitácora del servidor, lo que confirma que la escritura llegó a él.
 
 ### Obsidian con MCP: dos formas
@@ -320,6 +324,7 @@ En JSON las barras invertidas se escriben dobles. Pruebas: **lectura** (listó l
 
 ### Sin MCP
 Sin MCP la IA no actúa directamente sobre las herramientas, pero se puede trabajar con ellas con otros medios.
+
 - **Trilium con ETAPI desde PowerShell.** Es la misma API que usa el conector, llamada directamente con un token propio (`script-etapi`, distinto del de Claude). El token se guarda sin mostrarlo con `Read-Host -AsSecureString`.
 ```powershell
 $s = Read-Host "Token" -AsSecureString
@@ -343,6 +348,7 @@ Remove-Item Env:TRILIUM_TOKEN   # al terminar, se borra la variable
 
 ### Claude documentando su propia integración
 Con los dos conectores activos, Claude escribió directamente en la bóveda y en la bitácora, sin copiar nada a mano:
+
 - **En la bóveda (conector de Obsidian):** nueva página `docs/mcp.md` con la guía del conector, plantilla `deploy/mcp/claude_desktop_config.ejemplo.json` sin token, y cambios en `docs/architecture.md` (ADR-006 y nota de seguridad), `docs/README.md` y `docs/SUMMARY.md` para que salga en el menú de GitBook. Después se hizo commit y push.
 - **En la bitácora (conector de Trilium):** el ADR-006 en la nota «ADRs» y tres filas nuevas en el registro de errores.
 - **Limitación:** el servidor `filesystem` de esta instalación no podía modificar archivos que ya existían («was replaced while it was being opened»); crear archivos nuevos sí funcionaba. Se resolvió moviendo el original a una carpeta fuera del repositorio y escribiendo uno nuevo en su sitio, así que queda copia de cada original.
