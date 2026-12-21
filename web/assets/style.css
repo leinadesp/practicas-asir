@@ -301,6 +301,8 @@ main.contenido { margin: 0 auto; }
   th { background: #e7f0fb !important; color: #111 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   td, th { border: 1px solid #c9d1d9 !important; }
   pre.mermaid { background: #010409 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; break-inside: avoid; }
+  pre.mermaid { padding: 8px; margin: 10px 0; }
+  pre.mermaid svg { max-height: 95mm; width: auto; max-width: 100%; }
   .cabecera-practica .cod { color: #0b4f9c; }
   .etiqueta { border: 1px solid #c9d1d9; background: #fff !important; color: #333 !important; }
   .pie { color: #555; border-top: 1px solid #c9d1d9; margin-top: 20px; }
