@@ -1,5 +1,6 @@
 # P6. VS Code e IA for beginners
 <!-- etiquetas: VS Code, Python, Flask, IA, API -->
+<!-- temas: auto -->
 
 ## Objetivo
 Montar un entorno de desarrollo con un asistente de IA y crear una API mínima con Flask.
@@ -76,6 +77,8 @@ if __name__ == "__main__":
 - `curl.exe` a `/api` desde el propio PC, y desde otra máquina Linux con la IP del PC.
 - `netstat` para ver el puerto 5000 en escucha en todas las interfaces.
 - Abrir `/info` en el navegador y ver la página renderizada.
+
+![Página Estado del servidor](img/estado-del-servidor.png "La ruta /info: Flask rellena la plantilla con los datos de cada petición.")
 
 ## Resultado
 Una API que responde en `/`, `/api` (JSON con un saludo y la hora) y `/info` (página HTML), accesible desde otras máquinas de la red.

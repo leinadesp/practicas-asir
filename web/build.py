@@ -1,24 +1,28 @@
 #!/usr/bin/env python3
 # =====================================================================
-# build.py  -  Versión 2.6
+# build.py  -  Versión 3.0
 # Genera la web (varias páginas, tema oscuro, sin dependencias externas
 # en el navegador) a partir de los README.md del repositorio:
 #
-#   _sitio/index.html      portada: presentación, QR, tarjetas, enlaces
-#   _sitio/pNN.html        una página por práctica, con menú lateral
-#   _sitio/piNN.html       una página por parte del proyecto intermodular (carpeta piNN/)
-#   _sitio/guia-SLUG.html  una página por guía anterior (carpeta guias/)
-#   _sitio/img/SLUG/       capturas de cada guía (guias/SLUG/img/)
-#   _sitio/404.html        página de error
-#   _sitio/assets/         style.css, app.js, favicon y code.css
-#   _sitio/CNAME           dominio propio (se copia desde web/CNAME)
+#   _sitio/index.html                portada: presentación, panel por temas, los dos cursos y una pregunta
+#   _sitio/repaso.html               todas las preguntas
+#   _sitio/segundo/index.html        2º: prácticas (con filtro por tema), material de apoyo y proyecto
+#   _sitio/segundo/sss/pNN.html      una página por práctica
+#   _sitio/segundo/pi/piNN.html      una página por parte del proyecto intermodular (carpeta piNN/)
+#   _sitio/segundo/apoyo/TEMA.html   material de apoyo (carpeta extras/)
+#   _sitio/primero/index.html        1º: guías por asignatura
+#   _sitio/primero/ASIG/GUIA.html    una página por guía (carpeta guias/)
+#   .../img/CARPETA/                 capturas (carpeta img/ junto al README; en el texto:
+#                                    ![descripción](img/x.png "pie de la captura"))
+#   _sitio/404.html, .htaccess       página de error y redirecciones de las direcciones antiguas
+#   _sitio/assets/                   estilos, scripts, fuente y buscador
 #
-# Los README.md son la única fuente: se edita el README de la práctica y
-# la web se regenera sola (lo hace el flujo .github/workflows/pages.yml).
+# Los README.md son la única fuente: se edita el README y se vuelve a generar.
 #
-# Uso:      python3 web/build.py --repo https://github.com/USUARIO/REPO
-#           (desde la raíz del repositorio; hace falta:
-#            pip install markdown pygments)
+# Uso (desde la raíz del repositorio; hace falta pip install markdown pygments):
+#           python3 web/build.py
+#           y se copia el contenido de _sitio/ a la carpeta practicas/ del servidor
+# Para verla desde el disco sin la cabecera de danielcastilla.es:  --base /
 # Opciones: --salida CARPETA   (por defecto _sitio)
 # Permisos: chmod 644 (se ejecuta con python3, no hace falta permiso x)
 #
@@ -47,6 +51,8 @@
 #   ISO … (guías anteriores).
 #
 # Historial de cambios:
+#   v3.0 (29-12-2026) Diseño nuevo: panel de parcheo por temas, tema claro y oscuro,
+#                     índice de cada página, página de repaso y buscador sin servidor.
 #   v2.6 (21-12-2026) Buscador en todas las páginas (buscador.json) y versión imprimible / PDF.
 #   v2.5 (02-12-2026) Tres bloques: S&S&S (prácticas), PI (proyecto intermodular)
 #                     e ISO (guías anteriores). Sin SAD, SRI y ADA en la portada.
@@ -77,9 +83,12 @@ WEB = RAIZ / "web"
 PLANTILLA_REPO = "https://github.com/TU_USUARIO/TU_REPOSITORIO"
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--repo", default=PLANTILLA_REPO, help="URL del repositorio de GitHub")
+ap.add_argument("--repo", default="https://github.com/leinadesp/SSS", help="URL del repositorio de GitHub")
 ap.add_argument("--salida", default=str(RAIZ / "_sitio"), help="carpeta de salida")
+ap.add_argument("--base", default="/practicas/", help="ruta donde se publica: / o, dentro de otra web, /practicas/")
+ap.add_argument("--dominio", default="danielcastilla.es", help="dominio de la web, para el QR")
 args = ap.parse_args()
+BASE_URL = "/" + args.base.strip("/") + "/" if args.base.strip("/") else "/"
 if args.repo == PLANTILLA_REPO:
     print("AVISO: falta --repo con tu URL real; el QR apunta a una dirección de ejemplo.", file=sys.stderr)
 REPO = args.repo.rstrip("/")
@@ -248,8 +257,6 @@ for d in sorted(GUIAS.glob("*/README.md")) if GUIAS.exists() else []:
     limpio = quitar_comentarios(texto)
     cuerpo = convertir(re.sub(r"^# .*\n", "", limpio, count=1))
     secciones = [(t["id"], t["name"]) for t in md.toc_tokens]
-    # las capturas viven en _sitio/img/SLUG/ y se cargan al llegar a ellas
-    cuerpo = cuerpo.replace('src="img/', f'src="img/{slug}/').replace("<img ", '<img loading="lazy" ')
     ob = re.search(r"## Objetivo\n(.+?)(?:\n\n|\n#|\Z)", limpio, flags=re.S)
     desc = re.sub(r"[`*_]", "", re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", ob.group(1))).replace("\n", " ").strip() if ob else primer_parrafo(limpio)
     guias.append(dict(carpeta=slug, titulo=titulo, etiquetas=etiquetas, cuerpo=cuerpo, secciones=secciones,
@@ -258,302 +265,367 @@ guias.sort(key=lambda g: (g["fecha"], g["carpeta"]), reverse=True)   # de más n
 
 fecha = datetime.date.today().strftime("%d-%m-%Y")
 
+# --- Asignaturas de primero --------------------------------------------------
+# Cada guía de guias/ puede llevar bajo el título:  <!-- asignatura: PAR -->
+# Sin esa línea es de ISO. Solo salen las asignaturas que ya tienen alguna página.
+PRIMERO = {
+    "ISO": "Implantación de Sistemas Operativos", "PAR": "Planificación y Administración de Redes",
+    "GBD": "Gestión de Bases de Datos", "FH": "Fundamentos de Hardware", "LM": "Lenguajes de Marcas",
+}
+for g in guias:
+    t = re.search(r"<!--\s*asignatura:\s*(\w+)\s*-->", (GUIAS / g["carpeta"] / "README.md").read_text(encoding="utf-8"))
+    g["asig"] = t.group(1).upper() if t else "ISO"
+    if g["asig"] not in PRIMERO:
+        sys.exit(f'{g["carpeta"]}: asignatura «{g["asig"]}» desconocida; añádela a PRIMERO en build.py')
+primero = {a: [g for g in guias if g["asig"] == a] for a in PRIMERO if any(g["asig"] == a for g in guias)}
+
+# --- Temas (colores de cable de la portada) ---------------------------------
+# Cada práctica los declara bajo el título:  <!-- temas: ssh, redes -->
+# El primero es el principal: de ese color es su cable en el panel.
+TEMAS = {
+    "ssh": "SSH y acceso", "redes": "Redes", "seguridad": "Seguridad", "docker": "Docker",
+    "nube": "Nube", "bd": "Bases de datos", "web": "Web y proxy", "auto": "Automatización",
+}
+for p in practicas:
+    t = re.search(r"<!--\s*temas:\s*(.*?)\s*-->", (RAIZ / p["carpeta"] / "README.md").read_text(encoding="utf-8"))
+    p["temas"] = [x.strip() for x in t.group(1).split(",") if x.strip() in TEMAS] if t else []
+    if not p["temas"]:
+        print(f'AVISO: {p["carpeta"]} no tiene temas; añade <!-- temas: ... -->', file=sys.stderr)
+        p["temas"] = ["auto"]
+
+
+# --- Preguntas: de la tabla o lista del README a desplegables ----------------
+def sacar_preguntas(cuerpo):
+    """Devuelve (cuerpo con las preguntas como desplegables, [(pregunta, respuesta)])."""
+    m = re.search(r'(<h2 id="[^"]*">Preguntas que pueden salir</h2>)(.*?)(?=<h2|\Z)', cuerpo, flags=re.S)
+    if not m:
+        return cuerpo, []
+    sec = m.group(2)
+    pares = re.findall(r"<tr>\s*<td>(.*?)</td>\s*<td>(.*?)</td>\s*</tr>", sec, flags=re.S)
+    if not pares:
+        pares = re.findall(r"<(?:li|p)>\s*(?:<p>)?<strong>(.*?)</strong>\s*(.*?)</(?:li|p)>", sec, flags=re.S)
+    if not pares:
+        return cuerpo, []
+    pares = [(q.strip(), r.strip()) for q, r in pares]
+    h = "".join(f"<details class=\"pregunta\"><summary>{q}</summary><div>{r}</div></details>" for q, r in pares)
+    return cuerpo[:m.start(2)] + h + cuerpo[m.end(2):], pares
+
+
+for grupo in (practicas, proyecto, extras, guias):
+    for p in grupo:
+        p["cuerpo"], p["preguntas"] = sacar_preguntas(p["cuerpo"])
+
+
+def figuras(cuerpo, carpeta, origen):
+    """Capturas: img/x.png -> img/CARPETA/x.png, con su tamaño, carga diferida, enlace a tamaño real y pie (el título)."""
+    def una(m):
+        at = dict(re.findall(r'(\w+)="([^"]*)"', m.group(0)))
+        if not at["src"].startswith("img/"):
+            return m.group(0)
+        f = origen / at["src"]
+        if not f.exists():
+            sys.exit(f"Falta la captura {f}")
+        d = f.read_bytes()[:24]
+        tam = f' width="{int.from_bytes(d[16:20], "big")}" height="{int.from_bytes(d[20:24], "big")}"' if d[1:4] == b"PNG" else ""
+        url = f'img/{carpeta}/{at["src"][4:]}'
+        pie = f'<figcaption>{at["title"]}</figcaption>' if at.get("title") else ""
+        return f'<figure><a href="{url}"><img src="{url}" alt="{at.get("alt", "")}"{tam} loading="lazy"></a>{pie}</figure>'
+    return re.sub(r"<p>\s*<img [^>]*>\s*</p>", una, cuerpo)
+
+
+for grupo, base in ((practicas, RAIZ), (proyecto, RAIZ), (extras, RAIZ / "extras"), (guias, GUIAS)):
+    for p in grupo:
+        p["origen"] = base / p["carpeta"]
+        p["cuerpo"] = figuras(p["cuerpo"], p["carpeta"], p["origen"])
+
 # --- Plantillas -------------------------------------------------------------
+SITIO = "https://" + args.dominio + BASE_URL.rstrip("/")
+
 BASE = Template("""<!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-raiz="$raiz">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>$titulo</title>
 <meta name="description" content="$descripcion">
-<meta name="theme-color" content="#0d1117">
 <meta property="og:title" content="$titulo">
 <meta property="og:description" content="$descripcion">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<script>try{var t=localStorage.getItem("tema");if(t)document.documentElement.dataset.tema=t}catch(e){}</script>
+<link rel="preload" href="assets/fuentes/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/code.css">
 </head>
-<body>
-<script>try{if(localStorage.getItem("panel")==="1"&&window.matchMedia("(min-width:861px)").matches&&!/(\\/|index\\.html)$/.test(location.pathname))document.body.classList.add("menu-abierto")}catch(e){}</script>
+<body class="$clase">
+<a class="saltar" href="#contenido">Ir al contenido</a>
 <header class="barra">
-  <button class="menu" type="button" aria-expanded="false" aria-label="Mostrar u ocultar el panel de prácticas"><span class="icono">&#9776;</span><span class="txt">Prácticas</span></button>
-  <a class="marca" href="index.html">ASIR<span>/</span>prácticas</a>
-  <span class="espacio"></span>
+  <button class="menu" type="button" aria-expanded="false" aria-controls="indice">Índice</button>
+  $casa<a class="marca" href="index.html">Prácticas de ASIR</a>
+  <nav class="secciones" aria-label="Secciones">
+    <a href="segundo.html"$en_segundo>Segundo</a>
+    <a href="primero.html"$en_primero>Primero</a>
+    <a href="repaso.html"$en_repaso>Repaso</a>
+  </nav>
   <form class="buscar" role="search" onsubmit="return false">
-    <input id="buscar" type="search" placeholder="Buscar (pulsa /)" autocomplete="off" aria-label="Buscar en toda la web">
+    <input id="buscar" type="search" placeholder="Buscar" autocomplete="off" aria-label="Buscar en toda la web" title="Atajo: tecla /">
     <div id="resultados" hidden></div>
   </form>
-  <button class="imprimir" type="button" onclick="window.print()" title="Imprimir esta página o guardarla como PDF">PDF</button>
-  <a class="enlace" href="index.html">Inicio</a>
-  <a class="enlace" href="$repo">GitHub</a>
-  <a class="enlace" href="https://danielcastilla.es">danielcastilla.es</a>
+  <button class="tema" type="button" aria-label="Cambiar entre tema claro y oscuro" title="Tema claro u oscuro"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.8a7.2 7.2 0 0 1 0 14.4z" fill="currentColor"/></svg></button>
 </header>
 $cuerpo
-<footer class="pie">Prácticas de 2º de ASIR &middot; S&amp;S&amp;S, PI e ISO &middot; generado el $fecha</footer>
+<footer class="pie"><p>Daniel Castilla, ASIR. Actualizado el $fecha.</p>
+<p><a href="https://danielcastilla.es">danielcastilla.es</a> <a href="$repo">Código en GitHub</a></p></footer>
 <div class="velo" hidden></div>
-$scripts<script src="assets/app.js"></script>
+$scripts<script src="assets/buscador.js" defer></script>
+<script src="assets/app.js" defer></script>
 </body>
 </html>
 """)
 
-
-SCRIPT_MERMAID = (
-    '<script src="assets/mermaid.min.js"></script>'
-    '<script>mermaid.initialize({startOnLoad:true,theme:"base",securityLevel:"loose",'
-    'themeVariables:{darkMode:true,background:"#010409",primaryColor:"#1f3a5f",primaryTextColor:"#e6edf3",'
-    'primaryBorderColor:"#58a6ff",lineColor:"#8b949e",secondaryColor:"#161b22",tertiaryColor:"#161b22",'
-    'clusterBkg:"#0d1117",clusterBorder:"#30363d",edgeLabelBackground:"#0d1117",noteBkgColor:"#1c232d",'
-    'noteTextColor:"#e6edf3",actorBkg:"#1f3a5f",actorBorder:"#58a6ff",actorTextColor:"#e6edf3",'
-    'signalColor:"#8b949e",signalTextColor:"#e6edf3",labelBoxBkgColor:"#161b22",labelTextColor:"#e6edf3",'
-    'fontFamily:"system-ui,Segoe UI,Roboto,sans-serif"}});</script>')
+SCRIPT_MERMAID = '<script src="assets/mermaid.min.js" defer></script>'
 
 
-def scripts_de(cuerpo):
-    return SCRIPT_MERMAID if 'class="mermaid"' in cuerpo else ""
+def pagina(titulo, descripcion, cuerpo, clase="", donde=""):
+    return BASE.safe_substitute(
+        casa=('<a class="casa" href="/" title="Ir a danielcastilla.es"><img src="/assets/dclogo.png" width="34" height="34" alt="Daniel Castilla, inicio"></a>'
+              if args.dominio == "danielcastilla.es" and BASE_URL != "/" else ""),
+        titulo=esc(titulo), descripcion=esc(descripcion), repo=REPO, cuerpo=cuerpo, fecha=fecha, clase=clase,
+        **{"en_" + x: ' aria-current="true"' if x == donde else "" for x in ("segundo", "primero", "repaso")},
+        scripts=SCRIPT_MERMAID if 'class="mermaid"' in cuerpo else "")
 
 
-def apoyo_lateral(actual):
-    if not extras:
+def puntos(temas):
+    """Un trozo de cable de color por tema, con su nombre."""
+    return '<span class="temas">' + "".join(
+        f'<span class="cable t-{t}">{TEMAS[t]}</span>' for t in temas) + "</span>"
+
+
+def indice(actual):
+    """Índice lateral de todas las páginas."""
+    def lista(titulo, elementos, abierto=True):
+        if not elementos:
+            return ""
+        li = "".join(
+            f'<li><a href="{u}"{" aria-current=page" if c == actual else ""}>'
+            f'{f"<b>{esc(n)}</b>" if n else ""}<span>{esc(t)}</span></a></li>' for c, u, n, t in elementos)
+        dentro = any(c == actual for c, *_ in elementos)
+        return f'<details{" open" if abierto or dentro else ""}><summary>{titulo}</summary><ul>{li}</ul></details>'
+    return ('<nav class="indice" id="indice" aria-label="Índice de la web">'
+            + lista("2º: S&amp;S&amp;S", [(p["carpeta"], p["carpeta"] + ".html", p["codigo"], p["titulo"]) for p in practicas])
+            + lista("2º: material de apoyo", [(e["carpeta"], e["carpeta"] + ".html", "", e["titulo"]) for e in extras])
+            + lista("2º: proyecto intermodular", [(p["carpeta"], p["carpeta"] + ".html", p["codigo"], p["titulo"]) for p in proyecto])
+            + "".join(lista(f"1º: {PRIMERO[a]}", [(g["carpeta"], f'guia-{g["carpeta"]}.html', "", g["titulo"]) for g in gs], False)
+                      for a, gs in primero.items())
+            + "</nav>")
+
+
+def en_esta_pagina(p):
+    if len(p["secciones"]) < 3:
         return ""
-    li = []
-    for e in extras:
-        cls = ' class="actual"' if e["carpeta"] == actual else ""
-        sub = ""
-        if e["carpeta"] == actual and e["secciones"]:
-            sub = '<ul class="sub">' + "".join(f'<li><a href="#{i}">{esc(n)}</a></li>' for i, n in e["secciones"]) + "</ul>"
-        li.append(f'<li{cls}><a href="{e["carpeta"]}.html"><span class="n">+</span><span>{esc(e["titulo"])}</span></a>{sub}</li>')
-    return "<h4>Material de apoyo</h4><ul>" + "".join(li) + "</ul>"
+    li = "".join(f'<li><a href="#{i}">{esc(html.unescape(n))}</a></li>' for i, n in p["secciones"])
+    return f'<nav class="toc" aria-label="En esta página"><details open><summary>En esta página</summary><ul>{li}</ul></details></nav>'
 
 
-def proyecto_lateral(actual):
-    if not proyecto:
-        return ""
-    li = []
-    for p in proyecto:
-        cls = ' class="actual"' if p["carpeta"] == actual else ""
-        sub = ""
-        if p["carpeta"] == actual and p["secciones"]:
-            sub = '<ul class="sub">' + "".join(f'<li><a href="#{i}">{esc(n)}</a></li>' for i, n in p["secciones"]) + "</ul>"
-        li.append(f'<li{cls}><a href="{p["carpeta"]}.html"><span class="n">{p["codigo"]}</span>'
-                  f'<span>{esc(p["titulo"])}</span></a>{sub}</li>')
-    return "<h4>PI · Proyecto intermodular</h4><ul>" + "".join(li) + "</ul>"
+def pasar(ant, sig):
+    """Enlaces a la página anterior y la siguiente: cada uno es (dirección, texto) o None."""
+    a = f'<a rel="prev" href="{ant[0]}"><small>Anterior</small>{esc(ant[1])}</a>' if ant else "<span></span>"
+    s = f'<a rel="next" href="{sig[0]}"><small>Siguiente</small>{esc(sig[1])}</a>' if sig else ""
+    return f'<nav class="pasar" aria-label="Otras páginas">{a}{s}</nav>'
 
 
-def guias_lateral(actual):
-    if not guias:
-        return ""
-    li = []
-    for g in guias:
-        cls = ' class="actual"' if g["carpeta"] == actual else ""
-        sub = ""
-        if g["carpeta"] == actual and g["secciones"]:
-            sub = '<ul class="sub">' + "".join(f'<li><a href="#{i}">{esc(n)}</a></li>' for i, n in g["secciones"]) + "</ul>"
-        li.append(f'<li{cls}><a href="guia-{g["carpeta"]}.html"><span class="n">G</span><span>{esc(g["titulo"])}</span></a>{sub}</li>')
-    return "<h4>ISO · Guías anteriores</h4><ul>" + "".join(li) + "</ul>"
+def pagina_contenido(p, codigo, subtitulo, extra, fuente, ant=None, sig=None, migas=()):
+    minutos = max(1, round(len(re.sub(r"<[^>]+>", " ", p["cuerpo"]).split()) / 200))
+    cab = '<nav class="migas" aria-label="Estás en">' + " / ".join(f'<a href="{u}">{t}</a>' for u, t in migas) + "</nav>"
+    cab += f'<span class="puerto-n">{codigo}</span>' if codigo else ""
+    aviso = '<p class="en-curso">En curso: el resumen se completará cuando la práctica esté cerrada.</p>' if p.get("pendiente") else ""
+    etq = ", ".join(esc(t) for t in p["etiquetas"])
+    cuerpo = (
+        f'<div class="marco">{indice(p["carpeta"])}<main id="contenido">'
+        f'<header class="cabecera">{cab}<h1>{esc(p["titulo"])}</h1>{subtitulo}'
+        f'<dl><div><dt>Lectura</dt><dd>{minutos} min</dd></div><div><dt>Herramientas</dt><dd>{etq}</dd></div>{extra}</dl>'
+        f'<button class="imprimir" type="button" onclick="window.print()">Imprimir o guardar en PDF</button></header>'
+        f'{aviso}<article>{p["cuerpo"]}</article>'
+        f'<p class="fuente">El texto de esta página está en <a href="{REPO}/tree/main/{fuente}">GitHub</a>.</p>'
+        f'{pasar(ant, sig)}</main>{en_esta_pagina(p)}</div>')
+    return cuerpo
 
 
-def lateral(actual):
-    li = []
-    for p in practicas:
-        cls = ' class="actual"' if p["carpeta"] == actual else ""
-        sub = ""
-        if p["carpeta"] == actual and p["secciones"]:
-            sub = '<ul class="sub">' + "".join(
-                f'<li><a href="#{i}">{esc(n)}</a></li>' for i, n in p["secciones"]) + "</ul>"
-        li.append(f'<li{cls}><a href="{p["carpeta"]}.html"><span class="n">{p["codigo"]}</span>'
-                  f'<span>{esc(p["titulo"])}</span></a>{sub}</li>')
-    return ('<nav class="lateral" aria-label="Prácticas"><h4>S&amp;S&amp;S · Prácticas</h4><ul>' + "".join(li) +
-            '</ul>' + apoyo_lateral(actual) + proyecto_lateral(actual) + guias_lateral(actual) + '<h4>Enlaces</h4><ul><li><a href="index.html#enlaces">Enlaces importantes</a></li>'
-            '<li><a href="index.html#numeracion">Sobre la numeración</a></li>'
-            f'<li><a href="{REPO}">Repositorio</a></li></ul></nav>')
+def vecinos(lista, i, prefijo="", codigo=True):
+    def uno(x):
+        return (f'{prefijo}{x["carpeta"]}.html', (f'{x["codigo"]}. ' if codigo else "") + x["titulo"])
+    return (uno(lista[i - 1]) if i > 0 else None, uno(lista[i + 1]) if i < len(lista) - 1 else None)
 
 
 def pagina_practica(i, p):
-    etq = "".join(f'<span class="etiqueta">{esc(t)}</span>' for t in p["etiquetas"])
-    aviso = ('<div class="pendiente-aviso">Esta práctica está en curso. El resumen se añadirá cuando '
-             'esté cerrada.</div>') if p["pendiente"] else ""
-    ant = practicas[i - 1] if i > 0 else None
-    sig = practicas[i + 1] if i < len(practicas) - 1 else None
-    pasar = '<div class="pasar">'
-    pasar += (f'<a href="{ant["carpeta"]}.html"><small>&larr; Anterior</small>{ant["codigo"]}. {esc(ant["titulo"])}</a>'
-              if ant else "<span></span>")
-    pasar += (f'<a class="sig" href="{sig["carpeta"]}.html"><small>Siguiente &rarr;</small>{sig["codigo"]}. {esc(sig["titulo"])}</a>'
-              if sig else "")
-    pasar += "</div>"
-    cuerpo = (
-        f'<div class="contenedor">{lateral(p["carpeta"])}<main class="contenido">'
-        f'<div class="migas"><a href="index.html">Inicio</a> / {p["codigo"]}</div>'
-        f'<div class="cabecera-practica"><span class="cod">{p["codigo"]}</span><h1>{esc(p["titulo"])}</h1>'
-        f'<div class="etiquetas">{etq}</div></div>{aviso}{p["cuerpo"]}'
-        f'<p class="enrepo">Fuente: <a href="{REPO}/tree/main/{p["carpeta"]}">carpeta {p["carpeta"]} en GitHub</a></p>'
-        f'{pasar}</main></div>')
-    desc = (p["objetivo"] or p["desc"])[:200]
-    return BASE.safe_substitute(
-        titulo=esc(f'{p["codigo"]}. {p["titulo"]} · Prácticas de 2º de ASIR'),
-        descripcion=esc(desc), repo=REPO, cuerpo=cuerpo, fecha=fecha, scripts=scripts_de(cuerpo))
+    ant, sig = vecinos(practicas, i)
+    return pagina(f'{p["codigo"]}. {p["titulo"]} | Prácticas de ASIR', (p["objetivo"] or p["desc"])[:200],
+                  pagina_contenido(p, p["codigo"], puntos(p["temas"]), "", p["carpeta"], ant, sig,
+                                   (("segundo.html", "Segundo curso"), ("segundo.html#practicas", "S&amp;S&amp;S"))), "lectura", "segundo")
 
 
 def pagina_proyecto(i, p):
-    etq = "".join(f'<span class="etiqueta">{esc(t)}</span>' for t in p["etiquetas"])
-    ant = proyecto[i - 1] if i > 0 else None
-    sig = proyecto[i + 1] if i < len(proyecto) - 1 else None
-    pasar = '<div class="pasar">'
-    pasar += (f'<a href="{ant["carpeta"]}.html"><small>&larr; Anterior</small>{ant["codigo"]}. {esc(ant["titulo"])}</a>'
-              if ant else "<span></span>")
-    pasar += (f'<a class="sig" href="{sig["carpeta"]}.html"><small>Siguiente &rarr;</small>{sig["codigo"]}. {esc(sig["titulo"])}</a>'
-              if sig else "")
-    pasar += "</div>"
-    propio = (f' Su documentación completa está en <a href="{p["repo_propio"]}">su propio repositorio</a>.'
-              if p["repo_propio"] else "")
-    cuerpo = (
-        f'<div class="contenedor">{lateral(p["carpeta"])}<main class="contenido">'
-        f'<div class="migas"><a href="index.html">Inicio</a> / <a href="index.html#proyecto">PI</a> / {p["codigo"]}</div>'
-        f'<div class="cabecera-practica"><span class="cod">{p["codigo"]}</span><h1>{esc(p["titulo"])}</h1>'
-        f'<div class="etiquetas">{etq}</div></div>{p["cuerpo"]}'
-        f'<p class="enrepo">Resumen en <a href="{REPO}/tree/main/{p["carpeta"]}">la carpeta {p["carpeta"]} de GitHub</a>.{propio}</p>'
-        f'{pasar}</main></div>')
-    return BASE.safe_substitute(
-        titulo=esc(f'{p["codigo"]}. {p["titulo"]} · Prácticas de 2º de ASIR'),
-        descripcion=esc((p["objetivo"] or p["desc"])[:200]), repo=REPO, cuerpo=cuerpo, fecha=fecha,
-        scripts=scripts_de(cuerpo))
+    ant, sig = vecinos(proyecto, i)
+    extra = (f'<div><dt>Documentación completa</dt><dd><a href="{p["repo_propio"]}">Repositorio del proyecto</a></dd></div>'
+             if p["repo_propio"] else "")
+    return pagina(f'{p["codigo"]}. {p["titulo"]} | Prácticas de ASIR', (p["objetivo"] or p["desc"])[:200],
+                  pagina_contenido(p, p["codigo"], "", extra, p["carpeta"], ant, sig,
+                                   (("segundo.html", "Segundo curso"), ("segundo.html#proyecto", "Proyecto intermodular"))), "lectura", "segundo")
 
 
 def pagina_extra(e):
-    etq = "".join(f'<span class="etiqueta">{esc(t)}</span>' for t in e["etiquetas"])
-    cuerpo = (
-        f'<div class="contenedor">{lateral(e["carpeta"])}<main class="contenido">'
-        f'<div class="migas"><a href="index.html">Inicio</a> / Material de apoyo</div>'
-        f'<div class="cabecera-practica"><h1>{esc(e["titulo"])}</h1><div class="etiquetas">{etq}</div></div>{e["cuerpo"]}'
-        f'<p class="enrepo">Fuente: <a href="{REPO}/tree/main/extras/{e["carpeta"]}">carpeta extras/{e["carpeta"]} en GitHub</a></p>'
-        f'</main></div>')
-    return BASE.safe_substitute(
-        titulo=esc(f'{e["titulo"]} · Prácticas de 2º de ASIR'), descripcion=esc(e["objetivo"][:200]),
-        repo=REPO, cuerpo=cuerpo, fecha=fecha, scripts=scripts_de(cuerpo))
+    return pagina(f'{e["titulo"]} | Prácticas de ASIR', e["objetivo"][:200],
+                  pagina_contenido(e, "", "", "", f'extras/{e["carpeta"]}',
+                                   migas=(("segundo.html", "Segundo curso"), ("segundo.html#apoyo", "Material de apoyo"))), "lectura", "segundo")
 
 
 def pagina_guia(i, g):
-    etq = "".join(f'<span class="etiqueta">{esc(t)}</span>' for t in g["etiquetas"])
-    nueva = guias[i - 1] if i > 0 else None
-    vieja = guias[i + 1] if i < len(guias) - 1 else None
-    pasar = '<div class="pasar">'
-    pasar += (f'<a href="guia-{nueva["carpeta"]}.html"><small>&larr; Más reciente</small>{esc(nueva["titulo"])}</a>'
-              if nueva else "<span></span>")
-    pasar += (f'<a class="sig" href="guia-{vieja["carpeta"]}.html"><small>Más antigua &rarr;</small>{esc(vieja["titulo"])}</a>'
-              if vieja else "")
-    pasar += "</div>"
-    cod = f'<span class="cod">{fecha_larga(g["fecha"])}</span>' if g["fecha"] else ""
+    suyas = primero[g["asig"]]
+    ant, sig = vecinos(suyas, suyas.index(g), "guia-", False)
+    extra = f'<div><dt>Fecha</dt><dd>{fecha_larga(g["fecha"])}</dd></div>' if g["fecha"] else ""
+    return pagina(f'{g["titulo"]} | Prácticas de ASIR', g["desc"],
+                  pagina_contenido(g, "", "", extra, f'guias/{g["carpeta"]}', ant, sig,
+                                   (("primero.html", "Primer curso"), (f'primero.html#{g["asig"].lower()}', PRIMERO[g["asig"]]))), "lectura", "primero")
+
+
+# --- Portada ----------------------------------------------------------------
+def botones_temas():
+    usados = [t for t in TEMAS if any(t in p["temas"] for p in practicas)]
+    return "".join(
+        f'<li><button type="button" class="toma t-{t}" data-tema="{t}" aria-pressed="false">{TEMAS[t]}'
+        f' <span>{sum(t in p["temas"] for p in practicas)}</span></button></li>' for t in usados)
+
+
+def panel():
+    """Panel de parcheo: un puerto por práctica y una toma por tema. Los cables los dibuja app.js."""
+    puertos = "".join(
+        f'<li><a class="puerto t-{p["temas"][0]}" href="{p["carpeta"]}.html" data-temas="{" ".join(p["temas"])}" '
+        f'data-titulo="{esc(p["codigo"] + ". " + p["titulo"])}" aria-label="{esc(p["codigo"] + ". " + p["titulo"])}">'
+        f'<i class="led"></i><b>{p["codigo"][1:]}</b><svg viewBox="0 0 48 40" aria-hidden="true"><path class="hueco" d="M4 4h40v24h-8v5h-6v4H18v-4h-6v-5H4z"/>'
+        f'<path class="pines" d="M11 5v7M15 5v7M19 5v7M23 5v7M27 5v7M31 5v7M35 5v7M39 5v7"/>'
+        f'<path class="clavija" d="M10 12h28v28H10z"/></svg></a></li>' for p in practicas)
+    tomas = botones_temas()
+    return (f'<div class="panel" id="panel"><svg class="cables" aria-hidden="true"></svg>'
+            f'<p class="rotulo" aria-live="polite" data-defecto="Cada puerto es una práctica de segundo. Elige un tema para ver cuáles lo usan.">'
+            f'Cada puerto es una práctica de segundo. Elige un tema para ver cuáles lo usan.</p>'
+            f'<ol class="puertos">{puertos}</ol><ul class="tomas" aria-label="Filtrar por tema">{tomas}</ul></div>')
+
+
+def filas_practicas():
+    return "".join(
+        f'<li data-temas="{" ".join(p["temas"])}"><a href="{p["carpeta"]}.html"><b>{p["codigo"]}</b>'
+        f'<div><h3>{esc(p["titulo"])}</h3><p>{esc(re.sub(r"[_*`]", "", p["desc"]))}{" (en curso)" if p["pendiente"] else ""}</p></div>'
+        f'{puntos(p["temas"])}</a></li>' for p in practicas)
+
+
+def seccion(ident, titulo, intro, elementos):
+    li = "".join(f'<li><a href="{u}"><h3>{esc(t)}</h3><p>{esc(d)}</p></a>{x}</li>' for u, t, d, x in elementos)
+    return (f'<section class="bloque" id="{ident}"><div><h2>{titulo}</h2>{f"<p>{intro}</p>" if intro else ""}</div>'
+            f'<ul class="enlaces">{li}</ul></section>') if elementos else ""
+
+
+def pagina_segundo():
+    filas_ap = dict((c, d) for c, d in re.findall(r"(?m)^\| \[.+?\]\(extras/([a-z0-9-]+)/README\.md\) \| (.+?) \|\s*$", principal))
+    numeracion = convertir(re.sub(r"^## .*\n", "", otras.get(clave("Sobre la numeración"), "")))
     cuerpo = (
-        f'<div class="contenedor">{lateral(g["carpeta"])}<main class="contenido">'
-        f'<div class="migas"><a href="index.html">Inicio</a> / <a href="index.html#guias">ISO</a></div>'
-        f'<div class="cabecera-practica">{cod}<h1>{esc(g["titulo"])}</h1>'
-        f'<div class="etiquetas">{etq}</div></div>{g["cuerpo"]}'
-        f'<p class="enrepo">Fuente: <a href="{REPO}/tree/main/guias/{g["carpeta"]}">carpeta guias/{g["carpeta"]} en GitHub</a></p>'
-        f'{pasar}</main></div>')
-    return BASE.safe_substitute(
-        titulo=esc(f'{g["titulo"]} · Guías de ASIR'), descripcion=esc(g["desc"]),
-        repo=REPO, cuerpo=cuerpo, fecha=fecha, scripts=scripts_de(cuerpo))
+        f'{indice("")}<main id="contenido"><section class="entrada"><h1>Segundo curso</h1>'
+        f'<p>Las prácticas de servicios en red, seguridad y bases de datos (S&amp;S&amp;S, que se dan como una sola asignatura) '
+        f'y el proyecto intermodular.</p></section>'
+        f'<section id="practicas" class="practicas"><div class="titulo-lista"><h2>S&amp;S&amp;S</h2>'
+        f'<p class="cuenta" aria-live="polite">{len(practicas)} prácticas</p></div>'
+        f'<ul class="tomas filtro" aria-label="Filtrar por tema">{botones_temas()}</ul>'
+        f'<ol class="filas">{filas_practicas()}</ol></section>'
+        + seccion("apoyo", "Material de apoyo", "Lo que se repite en varias prácticas o las completa.",
+                  [(e["carpeta"] + ".html", e["titulo"], filas_ap.get(e["carpeta"], e["objetivo"]), "") for e in extras])
+        + seccion("proyecto", "Proyecto intermodular", "El resumen de cada parte. La documentación que se entrega va en su propio repositorio.",
+                  [(p["carpeta"] + ".html", f'{p["codigo"]}. {p["titulo"]}', p["desc"] or p["objetivo"], "") for p in proyecto])
+        + f'<section class="bloque" id="numeracion"><div><h2>Numeración</h2></div><div>{numeracion}</div></section></main>')
+    return pagina("Segundo curso | Prácticas de ASIR", "Prácticas de 2º de ASIR: servicios en red, seguridad, bases de datos y proyecto intermodular.",
+                  cuerpo, "portada", "segundo")
 
 
-def cabecera_sss():
-    texto = re.sub(r"(?ms)^\|.*?(?=\n\n|\Z)", "", otras.get(clave("S&S&S"), ""))   # la tabla no sale: van las tarjetas
-    h = convertir(texto) or "<h2>S&S&S · Prácticas</h2>"
-    h = re.sub(r'<h2 id="[^"]*"', '<h2 id="practicas"', h, count=1)
-    return h if 'id="practicas"' in h else h.replace("<h2", '<h2 id="practicas"', 1)
-
-
-def tarjetas_proyecto():
-    out = []
-    for p in proyecto:
-        etq = "".join(f'<span class="etiqueta">{esc(t)}</span>' for t in p["etiquetas"])
-        out.append(
-            f'<a class="tarjeta" href="{p["carpeta"]}.html"><span class="cod">{p["codigo"]}</span>'
-            f'<h3>{esc(p["titulo"])}</h3><p>{esc(re.sub(r"[_*`]", "", p["desc"] or p["objetivo"]))}</p>'
-            f'<div class="etiquetas">{etq}</div></a>')
-    return "".join(out)
-
-
-def seccion_proyecto():
-    if not proyecto:
-        return ""
-    texto = otras.get(clave("PI"), "")
-    texto = re.sub(r"(?ms)^\|.*?(?=\n\n|\Z)", "", texto)     # la tabla del README no sale: van las tarjetas
-    intro = convertir(texto) or "<h2>PI · Proyecto intermodular</h2>"
-    intro = re.sub(r'<h2 id="[^"]*"', '<h2 id="proyecto"', intro, count=1)
-    if 'id="proyecto"' not in intro:
-        intro = intro.replace("<h2", '<h2 id="proyecto"', 1)
-    return f'{intro}<div class="rejilla">{tarjetas_proyecto()}</div>'
-
-
-def tarjetas_guias():
-    out = []
-    for g in guias:
-        etq = "".join(f'<span class="etiqueta">{esc(t)}</span>' for t in g["etiquetas"])
-        out.append(
-            f'<a class="tarjeta" href="guia-{g["carpeta"]}.html"><span class="cod">{fecha_larga(g["fecha"])}</span>'
-            f'<h3>{esc(g["titulo"])}</h3><p>{esc(g["desc"])}</p><div class="etiquetas">{etq}</div></a>')
-    return "".join(out)
-
-
-def seccion_guias():
-    if not guias:
-        return ""
-    intro = convertir(otras.get(clave("ISO"), ""))
-    if intro:
-        intro = re.sub(r'<h2 id="[^"]*"', '<h2 id="guias"', intro, count=1)
-    else:
-        intro = '<h2 id="guias">ISO · Guías anteriores</h2>'
-    return f'{intro}<div class="rejilla">{tarjetas_guias()}</div>'
-
-
-def tarjetas():
-    out = []
-    for p in practicas:
-        etq = "".join(f'<span class="etiqueta">{esc(t)}</span>' for t in p["etiquetas"])
-        pend = " pendiente" if p["pendiente"] else ""
-        out.append(
-            f'<a class="tarjeta{pend}" href="{p["carpeta"]}.html"><span class="cod">{p["codigo"]}</span>'
-            f'<h3>{esc(p["titulo"])}</h3><p>{esc(re.sub(r"[_*`]", "", p["desc"]))}</p>'
-            f'<div class="etiquetas">{etq}</div></a>')
-    return "".join(out)
+def pagina_primero():
+    cuerpo = (
+        f'{indice("")}<main id="contenido"><section class="entrada"><h1>Primer curso</h1>'
+        f'<p>Instalaciones y configuraciones de primero, asignatura por asignatura.</p></section>'
+        + "".join(seccion(a.lower(), PRIMERO[a], f"{len(gs)} guías" if len(gs) > 1 else "1 guía",
+                          [(f'guia-{g["carpeta"]}.html', g["titulo"], g["desc"], "") for g in gs]) for a, gs in primero.items())
+        + '</main>')
+    return pagina("Primer curso | Prácticas de ASIR", "Guías de 1º de ASIR: " + ", ".join(PRIMERO[a] for a in primero) + ".",
+                  cuerpo, "portada", "primero")
 
 
 def portada():
-    svg = qr.svg(REPO, modulo=6, borde=2)
-    h1 = esc(titulo_sitio).replace("ASIR", "<em>ASIR</em>", 1)
-    apoyo = convertir(otras.get("Material de apoyo", ""))
-    apoyo = apoyo.replace("<h2", '<h2 id="apoyo"', 1)
-    enlaces = convertir(otras.get("Enlaces importantes", ""))
-    numeracion = convertir(otras.get("Sobre la numeración", ""))
-    enlaces = enlaces.replace("<h2", '<h2 id="enlaces"', 1) if 'id="enlaces"' not in enlaces else enlaces
-    numeracion = numeracion.replace("<h2", '<h2 id="numeracion"', 1)
-    primera = practicas[0]["carpeta"] if practicas else "index"
-    # En la portada el panel también existe, como cajón que se abre con el botón
-    menu_movil = lateral("").replace('class="lateral"', 'class="lateral flotante"', 1)
+    """Presentación: qué es esto, el panel, los dos cursos y una pregunta de muestra."""
+    n_preg = sum(len(p["preguntas"]) for g in (practicas, proyecto, extras, guias) for p in g)
+    enlaces = convertir(re.sub(r"^## .*\n", "", otras.get(clave("Enlaces importantes"), "")))
+    enlaces = re.sub(r"<td>(https://[^<]+)</td>", r'<td><a href="\1">\1</a></td>', enlaces)
+
+    def cuantos(n, uno, varios):
+        return f"{n} {uno if n == 1 else varios}"
+
+    def curso(url, titulo, texto, partes):
+        li = "".join(f'<li><a href="{u}"><span>{esc(t)}</span><span class="n">{c}</span></a></li>' for u, t, c in partes)
+        return f'<section class="curso"><h2><a href="{url}">{titulo}</a></h2><p>{texto}</p><ul>{li}</ul><a class="boton" href="{url}">Ver {titulo.lower()}</a></section>'
+
+    segundo = [("segundo.html#practicas", "Servicios en red, seguridad y bases de datos", cuantos(len(practicas), "práctica", "prácticas"))]
+    if proyecto:
+        segundo.append(("segundo.html#proyecto", "Proyecto intermodular", cuantos(len(proyecto), "parte", "partes")))
+    if extras:
+        segundo.append(("segundo.html#apoyo", "Material de apoyo", cuantos(len(extras), "página", "páginas")))
+    muestra = "".join(
+        f'<li{" hidden" if i else ""}><details class="pregunta"><summary>{p["preguntas"][0][0]}</summary><div>{p["preguntas"][0][1]}'
+        f'<p class="de"><a href="{p["carpeta"]}.html">{esc(p["codigo"] + ". " + p["titulo"])}</a></p></div></details></li>'
+        for i, p in enumerate([p for p in practicas if p["preguntas"]]))
     cuerpo = (
-        f'{menu_movil}'
-        f'<section class="hero"><div class="hero-int"><div class="texto"><h1>{h1}</h1>'
-        f'{convertir(intro_md)}'
-        f'<div class="botones"><a class="boton" href="{primera}.html">Empezar por la P1</a>'
-        f'<a class="boton sec" href="{REPO}">Ver el repositorio en GitHub</a></div></div>'
-        f'<div class="qr"><div class="caja">{svg}</div><div class="pie">Escanea para ir al repositorio</div></div>'
-        f'</div></section>'
-        f'<main class="ancho">{cabecera_sss()}'
-        f'<div class="filtro-caja"><input id="filtro" type="search" placeholder="Filtrar: ssh, docker, mariadb…" aria-label="Filtrar prácticas"></div>'
-        f'<div class="rejilla">{tarjetas()}</div><p class="vacio">Ninguna práctica coincide con el filtro.</p>'
-        f'{apoyo}{seccion_proyecto()}{seccion_guias()}{enlaces}{numeracion}</main>')
-    return BASE.safe_substitute(
-        titulo=esc("Prácticas de 2º de ASIR"),
-        descripcion=esc("Resumen de las prácticas de 2º de ASIR: Servicios en Red, Seguridad y Sistemas gestores de bases de datos (S&S&S), proyecto intermodular (PI) e Implantación de Sistemas Operativos (ISO)."),
-        repo=REPO, cuerpo=cuerpo, fecha=fecha, scripts=scripts_de(cuerpo))
+        f'{indice("")}<main id="contenido"><section class="entrada"><h1>Prácticas de ASIR</h1>'
+        f'<p>Soy Daniel Castilla y aquí guardo lo que voy montando en el ciclo de Administración de Sistemas Informáticos en Red: '
+        f'cómo funciona cada cosa, con qué comandos se hace, qué falló y cómo lo arreglé.</p>{panel()}</section>'
+        f'<div class="cursos">'
+        + curso("segundo.html", "Segundo curso", "Servidores de verdad: SSH, redes, Docker, bases de datos, nube y seguridad.", segundo)
+        + curso("primero.html", "Primer curso", "La base: máquinas virtuales, discos, copias e instalación de sistemas.",
+                [(f"primero.html#{a.lower()}", PRIMERO[a], cuantos(len(gs), "guía", "guías")) for a, gs in primero.items()])
+        + f'</div><section class="bloque" id="repaso"><div><h2>¿Te la sabes?</h2><p>Una de las {n_preg} preguntas del repaso.</p></div>'
+          f'<div><ul class="muestra">{muestra}</ul><div class="mandos"><button class="boton sec" type="button" id="otra">Otra pregunta</button>'
+          f'<a class="boton" href="repaso.html">Empezar a repasar</a></div></div></section>'
+          f'<section class="bloque" id="sobre"><div><h2>Sobre esta web</h2><div class="qr">{qr.svg(SITIO, modulo=6, borde=2)}</div>'
+          f'<p>Escanéalo para abrir la web en el móvil.</p></div><div>'
+          f'<p>Aquí no hay direcciones IP reales, contraseñas, claves ni datos personales. Donde hace falta una dirección se usan valores '
+          f'genéricos, como <code>IP_DEL_SERVIDOR</code> o <code>192.168.X.X</code>.</p>{enlaces}</div></section></main>')
+    return pagina("Prácticas de ASIR", "Prácticas de ASIR de Daniel Castilla, de primero y segundo: cómo funciona cada cosa, "
+                  "comandos, problemas y soluciones.", cuerpo, "portada")
+
+
+# --- Repaso -----------------------------------------------------------------
+def pagina_repaso():
+    ops, preg = [], []
+    for grupo, prefijo in ((practicas, ""), (proyecto, ""), (extras, ""), (guias, "guia-")):
+        for p in grupo:
+            if not p["preguntas"]:
+                continue
+            nombre = (f'{p["codigo"]}. ' if "codigo" in p else "") + p["titulo"]
+            ops.append((p["carpeta"], nombre, len(p["preguntas"]), "2º: S&amp;S&amp;S" if grupo is practicas else
+                        "2º: proyecto intermodular" if grupo is proyecto else "2º: material de apoyo" if grupo is extras else "1º: " + PRIMERO[p["asig"]]))
+            for q, r in p["preguntas"]:
+                preg.append(f'<li data-de="{p["carpeta"]}"><details class="pregunta"><summary>{q}</summary><div>{r}'
+                            f'<p class="de"><a href="{prefijo}{p["carpeta"]}.html">{esc(nombre)}</a></p></div></details></li>')
+    grupos = ""
+    for g in dict.fromkeys(o[3] for o in ops):
+        grupos += f'<optgroup label="{g}">' + "".join(f'<option value="{c}">{esc(n)} ({k})</option>' for c, n, k, x in ops if x == g) + "</optgroup>"
+    cuerpo = (
+        f'{indice("")}<main id="contenido" class="repaso"><h1>Repaso</h1>'
+        f'<p>Piensa la respuesta y pulsa la pregunta para comprobarla.</p>'
+        f'<div class="mandos"><label>De <select id="de"><option value="">Todas las páginas ({len(preg)})</option>{grupos}</select></label>'
+        f'<button class="boton" type="button" id="diez">Diez al azar</button>'
+        f'<button class="boton sec" type="button" id="todas">Ver todas</button></div>'
+        f'<p class="cuenta" aria-live="polite">{len(preg)} preguntas</p><ol class="preguntas">{"".join(preg)}</ol></main>')
+    return pagina("Repaso | Prácticas de ASIR", "Preguntas que pueden salir en los exámenes de ASIR, con su respuesta.", cuerpo, "", "repaso")
 
 
 def pagina_404():
-    cuerpo = ('<main class="ancho" style="padding-top:70px"><h1>No encuentro esa página</h1>'
-              '<p>Puede que la dirección esté mal escrita.</p>'
-              '<div class="botones"><a class="boton" href="index.html">Volver al inicio</a></div></main>')
-    return BASE.safe_substitute(titulo="Página no encontrada", descripcion="Página no encontrada",
-                                repo=REPO, cuerpo=cuerpo, fecha=fecha, scripts="")
+    return pagina("Página no encontrada", "Página no encontrada",
+                  '<main id="contenido" class="repaso"><h1>Esta página no existe</h1><p>Puede que haya cambiado de sitio. '
+                  'Búscala arriba o empieza desde la portada.</p><a class="boton" href="index.html">Ir a la portada</a></main>')
 
 
 # --- Índice del buscador ------------------------------------------------------
@@ -588,16 +660,17 @@ class _Troceador(HTMLParser):
 
 def construir_indice():
     entradas = []
-    for f in sorted(SALIDA.glob("*.html")):
-        if f.name in ("404.html", "index.html"): continue
+    for f in sorted(SALIDA.rglob("*.html")):
+        if f.name in ("404.html", "index.html", "repaso.html"): continue
         t = _Troceador(); t.feed(f.read_text(encoding="utf-8"))
         if not t.h1: continue
         for sec in t.secs:
             texto = " ".join(" ".join(sec["x"]).split())
             if not texto and not sec["s"]: continue
-            entradas.append({"u": f.name + ("#" + sec["id"] if sec["id"] else ""), "p": t.h1,
+            entradas.append({"u": f.relative_to(SALIDA).as_posix() + ("#" + sec["id"] if sec["id"] else ""), "p": t.h1,
                              "s": sec["s"], "x": texto})
-    (SALIDA / "buscador.json").write_text(json.dumps(entradas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    # Va como script y no como JSON para que funcione también abriendo la web desde el disco
+    (SALIDA / "assets" / "buscador.js").write_text("window.INDICE=" + json.dumps(entradas, ensure_ascii=False, separators=(",", ":")) + ";", encoding="utf-8")
     return len(entradas)
 
 
@@ -606,33 +679,74 @@ if SALIDA.exists():
     shutil.rmtree(SALIDA)
 (SALIDA / "assets").mkdir(parents=True)
 for f in (WEB / "assets").iterdir():
-    shutil.copy(f, SALIDA / "assets" / f.name)
-try:
-    css_codigo = HtmlFormatter(style="github-dark").get_style_defs(".codehilite")
-except Exception:
-    css_codigo = HtmlFormatter(style="monokai").get_style_defs(".codehilite")
-(SALIDA / "assets" / "code.css").write_text(css_codigo, encoding="utf-8")
+    if f.is_dir():
+        shutil.copytree(f, SALIDA / "assets" / f.name)
+    else:
+        shutil.copy(f, SALIDA / "assets" / f.name)
+claro = HtmlFormatter(style="default").get_style_defs(".codehilite")
+oscuro = HtmlFormatter(style="github-dark").get_style_defs(".codehilite")
+def bajo(css, prefijo):
+    return "\n".join(prefijo + " " + l for l in css.splitlines() if l.startswith(".codehilite"))
+(SALIDA / "assets" / "code.css").write_text(
+    bajo(claro, ":root") + "\n@media screen {\n" + bajo(oscuro, ':root[data-tema="oscuro"]') +
+    "\n@media (prefers-color-scheme: dark) {\n" + bajo(oscuro, ':root:not([data-tema="claro"])') + "\n}}\n", encoding="utf-8")
 
-(SALIDA / "index.html").write_text(portada(), encoding="utf-8")
+# --- Dónde va cada página -----------------------------------------------------
+# Por dentro las páginas se nombran en plano (p01.html, guia-SLUG.html); al escribirlas se
+# reparten en carpetas por curso y asignatura, y aquí se arreglan todos los enlaces.
+CARPETA, RUTA = {}, {"segundo.html": "segundo/index.html", "primero.html": "primero/index.html"}
+for grupo, sitio, prefijo in ((practicas, "segundo/sss", ""), (proyecto, "segundo/pi", ""), (extras, "segundo/apoyo", "")):
+    for p in grupo:
+        CARPETA[p["carpeta"]] = sitio
+        RUTA[f'{p["carpeta"]}.html'] = f'{sitio}/{p["carpeta"]}.html'
+for g in guias:
+    CARPETA[g["carpeta"]] = f'primero/{g["asig"].lower()}'
+    RUTA[f'guia-{g["carpeta"]}.html'] = f'primero/{g["asig"].lower()}/{g["carpeta"]}.html'
+
+
+def publicar(nombre, contenido):
+    destino = RUTA.get(nombre, nombre)
+    # La página de error se sirve desde cualquier carpeta: necesita rutas absolutas
+    raiz = BASE_URL if nombre == "404.html" else "../" * destino.count("/")
+
+    def arregla(m):
+        atributo, url, ancla = m.group(1), m.group(2), m.group(3) or ""
+        if url in RUTA or url in ("index.html", "repaso.html"):
+            url = RUTA.get(url, url)
+        elif url.startswith("img/"):
+            url = f'{CARPETA[url.split("/")[1]]}/{url}'
+        elif not url.startswith("assets/"):
+            return m.group(0)
+        return f'{atributo}="{raiz}{url}{ancla}"'
+
+    contenido = re.sub(r'\b(href|src)="([^":#]+)(#[^"]*)?"', arregla, contenido).replace("$raiz", raiz)
+    f = SALIDA / destino
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(contenido, encoding="utf-8")
+
+
+publicar("index.html", portada())
 for i, p in enumerate(practicas):
-    (SALIDA / f'{p["carpeta"]}.html').write_text(pagina_practica(i, p), encoding="utf-8")
+    publicar(f'{p["carpeta"]}.html', pagina_practica(i, p))
 for i, p in enumerate(proyecto):
-    (SALIDA / f'{p["carpeta"]}.html').write_text(pagina_proyecto(i, p), encoding="utf-8")
+    publicar(f'{p["carpeta"]}.html', pagina_proyecto(i, p))
 for e in extras:
-    (SALIDA / f'{e["carpeta"]}.html').write_text(pagina_extra(e), encoding="utf-8")
+    publicar(f'{e["carpeta"]}.html', pagina_extra(e))
 for i, g in enumerate(guias):
-    (SALIDA / f'guia-{g["carpeta"]}.html').write_text(pagina_guia(i, g), encoding="utf-8")
-    imagenes = GUIAS / g["carpeta"] / "img"
-    if imagenes.is_dir():
-        shutil.copytree(imagenes, SALIDA / "img" / g["carpeta"])
-(SALIDA / "404.html").write_text(pagina_404(), encoding="utf-8")
+    publicar(f'guia-{g["carpeta"]}.html', pagina_guia(i, g))
+for p in practicas + proyecto + extras + guias:
+    if (p["origen"] / "img").is_dir():
+        shutil.copytree(p["origen"] / "img", SALIDA / CARPETA[p["carpeta"]] / "img" / p["carpeta"])
+publicar("segundo.html", pagina_segundo())
+publicar("primero.html", pagina_primero())
+publicar("repaso.html", pagina_repaso())
+publicar("404.html", pagina_404())
 n_indice = construir_indice()
-if (WEB / "CNAME").exists():
-    shutil.copy(WEB / "CNAME", SALIDA / "CNAME")
-
-# Compatibilidad con la v1.0 del flujo de GitHub, que copia web/index.html
-# a la carpeta publicada: dejamos aquí una copia de la portada.
-shutil.copy(SALIDA / "index.html", WEB / "index.html")
-
+# Apache: direcciones antiguas, carpetas de asignatura y página de error
+(SALIDA / ".htaccess").write_text(
+    f"ErrorDocument 404 {BASE_URL}404.html\n"
+    + "".join(f"Redirect 301 {BASE_URL}{v} {BASE_URL}{n}\n" for v, n in RUTA.items() if v not in ("segundo.html", "primero.html"))
+    + f"RedirectMatch 302 ^{BASE_URL}segundo/(sss|pi|apoyo)/?$ {BASE_URL}segundo/\n"
+    + "".join(f"RedirectMatch 302 ^{BASE_URL}primero/{a.lower()}/?$ {BASE_URL}primero/\n" for a in primero), encoding="utf-8")
 print(f"Índice del buscador: {n_indice} secciones")
-print(f"Generadas {len(practicas) + len(proyecto) + len(extras) + len(guias) + 2} páginas en {SALIDA}")
+print(f"Generadas {len(practicas) + len(proyecto) + len(extras) + len(guias) + 5} páginas en {SALIDA}")

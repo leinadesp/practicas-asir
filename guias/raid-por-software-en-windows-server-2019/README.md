@@ -53,6 +53,10 @@ No hay comandos: todo se hace en el Administrador de discos.
 - Con un disco menos, se mira en **Equipo** si la unidad del RAID 1 sigue existiendo.
 - Después de recuperar el RAID 1, se comprueba que la información guardada no se ha perdido.
 
+![Un disco en estado Falta](img/falta-un-disco.png "Al quitar un disco del RAID 1: el volumen sigue, con error de redundancia.")
+
+![Los dos discos volviendo a sincronizar](img/resincronizando.png "Con el disco nuevo, el reflejo se vuelve a sincronizar.")
+
 ## Resultado
 Un RAID 1 recuperado con un disco nuevo tras perder uno de los originales, con la comprobación de que la información no se ha perdido.
 

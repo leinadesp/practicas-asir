@@ -1,5 +1,6 @@
 # P4. Exprimiendo SSH
 <!-- etiquetas: SSH, sshd, port knocking, túneles, ufw -->
+<!-- temas: ssh, seguridad, redes -->
 
 ## Objetivo
 Endurecer un servidor SSH opción a opción y practicar agente, `known_hosts`, port knocking y los tres tipos de túnel.
@@ -57,6 +58,10 @@ ssh-keygen -R servidor                             # borrar la entrada antigua d
 
 Si se reinstala o clona un servidor, sale `REMOTE HOST IDENTIFICATION HAS CHANGED!`. Primero se comprueba la huella nueva por otro canal (la consola) y solo después se borra la antigua.
 
+![Aviso REMOTE HOST IDENTIFICATION HAS CHANGED](img/huella-cambiada.png "El aviso, provocado al regenerar las claves del servidor. Dice qué línea de known_hosts sobra.")
+
+![Too many authentication failures](img/demasiados-intentos.png "MaxAuthTries en acción: con cinco claves falsas, el servidor corta la conexión.")
+
 ## Port knocking
 El puerto 22 está cerrado en `ufw`. El demonio `knockd` vigila los paquetes SYN y, si una IP llama a la secuencia secreta en orden, abre el 22 solo para ella durante 30 segundos.
 
@@ -91,6 +96,8 @@ knock -v IP_DEL_SERVIDOR PUERTO1 PUERTO2 PUERTO3 && ssh usuario@IP_DEL_SERVIDOR
 - Las conexiones abiertas dentro de los 30 s siguen vivas, porque `ufw` deja pasar las ya establecidas.
 - Es **seguridad por ocultación**: la secuencia viaja en claro. Es una capa más, no sustituye a la llave.
 
+![Registro de knockd con las tres llamadas, OPEN SESAME y la regla](img/knockd-registro.png "El registro de knockd: tres llamadas en orden, la regla que abre el 22 y, 30 segundos después, la que lo cierra.")
+
 ## Túneles
 ```mermaid
 flowchart LR
@@ -105,6 +112,18 @@ flowchart LR
 | Local | `-L 4200:127.0.0.1:4200` | Llegar a un servicio que solo escucha en local, como una terminal web |
 | Inverso | `-R 2200:localhost:22` | Que el servidor entre en el cliente |
 | Dinámico | `-D 1080` | Proxy SOCKS: el tráfico sale desde el servidor |
+
+## Acceso desde el navegador
+**Shell In A Box** abre una terminal en una página web, en el puerto 4200. En Debian se instala con `apt install shellinabox` y queda activo al momento.
+
+![Terminal de darthvader dentro del navegador](img/shell-in-a-box.png "Una sesión en el servidor desde el navegador.")
+
+No pasa por `sshd`, así que no le afecta nada de lo anterior: ni las llaves, ni `AllowGroups`, ni el port knocking. Por eso no se deja abierto a la red. Se limita a `127.0.0.1` y se llega con un túnel local, o se desactiva:
+
+```bash
+systemctl disable --now shellinabox
+ufw delete allow 4200/tcp
+```
 
 ## Problemas y soluciones
 | Problema | Causa | Solución |

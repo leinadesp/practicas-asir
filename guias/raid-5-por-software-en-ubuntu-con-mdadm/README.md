@@ -145,6 +145,10 @@ sudo mdadm --detail /dev/md0              # 3 activos, 1 de reserva y State: cle
 - **Los datos:** las dos imágenes seguían en la carpeta del RAID después del fallo.
 - **Tras reponer el disco:** `mdadm --detail` marcó `State: clean`, 3 activos y 1 de reserva, y `lsblk` enseñó los cuatro discos de nuevo dentro de `md0`.
 
+![mdadm --detail del RAID 5](img/raid-montado.png "Tres discos activos y uno de reserva (spare).")
+
+![mdadm --fail y /proc/mdstat](img/disco-fallido.png "Al marcar un disco como fallido, el de reserva entra solo y empieza la reconstrucción.")
+
 ## Resultado
 Queda un RAID 5 de 12 GB montado en `/rd5`, que sobrevive al reinicio y aguanta la rotura de un disco: la reserva entra sola, reconstruye y no se pierde ningún fichero. Después de reponer el disco averiado, el RAID vuelve a tener tres discos activos y uno de reserva.
 

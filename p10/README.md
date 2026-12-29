@@ -1,5 +1,6 @@
 # P10. VPS en la nube y dominio
 <!-- etiquetas: VPS, Docker, Nextcloud, Uptime Kuma, DNS, dominio -->
+<!-- temas: nube, docker, web -->
 
 ## Objetivo
 Contratar un servidor privado virtual a otro proveedor, prepararlo con SSH por llave y Docker, desplegar servicios con Compose y asociarle un dominio propio.
@@ -53,11 +54,15 @@ nslookup trixieando.online 8.8.8.8     # con otro resolvedor, para descartar una
 | El dominio apuntaba a otra IP | El proveedor pone una IP por defecto | Sustituirla por la del servidor en el registro A |
 | Servicios abiertos sin cifrar | Van por HTTP | Proxy inverso con HTTPS, o publicarlos en `127.0.0.1` y entrar con túnel |
 
+![Nextcloud: acceso a través de un dominio del que no se confía](img/dominio-no-confiable.png "Nextcloud rechaza un dominio que no está en trusted_domains.")
+
 ## Cómo lo comprobé
 - `nslookup` y `dig +short` devuelven la IP del servidor, con dos resolvedores distintos.
 - `ssh usuario@trixieando.online` entra por el dominio.
 - `docker ps` y `ls /stacks` muestran los contenedores y los proyectos.
 - Si un servicio responde `Connection refused`, es que el contenedor está parado, no roto.
+
+![Monitor de Uptime Kuma en estado Funcional](img/uptime-kuma.png "Uptime Kuma vigilando el Nextcloud del propio servidor.")
 
 ## Resultado
 Dos aplicaciones accesibles por el dominio y por el puerto de cada una, con datos en volúmenes y contraseñas en un `.env`.

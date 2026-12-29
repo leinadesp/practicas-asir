@@ -1,5 +1,6 @@
 # P3. Automatización y alerta ante caída
 <!-- etiquetas: systemd, journalctl, rc.local, Discord, webhook -->
+<!-- temas: auto -->
 
 ## Objetivo
 Que una máquina, tras cada arranque, deje un informe de si el apagado anterior fue limpio o una caída, y avise por Discord cuando fue una caída.
@@ -88,6 +89,10 @@ jq -n --arg t "$TEXTO" '{embeds:[{title:"Caída detectada",description:$t,color:
 - Al arrancar, el sistema de ficheros recupera su diario y llega un aviso **rojo** al canal.
 - Con un reinicio normal el informe sale como **LIMPIO** y no se avisa.
 - `curl -w '%{http_code}'` al webhook devuelve **204** cuando el mensaje se envía.
+
+![Mensaje en Discord: caída sucia detectada en leia](img/aviso-discord.png "El aviso que llega a Discord después de simular el corte de luz.")
+
+![Salida de systemd-analyze critical-chain](img/cadena-de-arranque.png "systemd-analyze critical-chain confirma que la unidad espera a la red antes de lanzarse.")
 
 ## Resultado
 Al simular una caída, el siguiente arranque envía a Discord un aviso con el diagnóstico: tipo de caída, errores del kernel y espacio en disco.

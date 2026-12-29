@@ -1,5 +1,6 @@
 # P14. Portainer. Manual de uso
 <!-- etiquetas: Portainer, Docker, Docker Compose, Stacks, GitOps, Portainer Agent, Edge Agent, Nginx Proxy Manager, Let's Encrypt, LAMP, MariaDB, copias de seguridad, bastionado -->
+<!-- temas: docker, seguridad, web -->
 
 > **Estado:** terminada (diciembre de 2026). Contiene los datos reales de la práctica, pero con valores genéricos: `IP_DEL_SERVIDOR` es el VPS principal e `IP_DE_MORDOR` la instancia de Oracle Cloud.
 
@@ -392,6 +393,12 @@ La copia de la interfaz (Settings → Back up Portainer) se hace con *Password P
 - Edge Agent: `mordor-edge` en `Heartbeat`, el puerto 8000 solo responde desde la IP permitida (desde otro equipo el ping llega y el 8000 no) y los logs del agente confirman el túnel; al cerrar el 8000 pasa a `Down`.
 - Agent: desde Home se entra en el segundo host y se navega por sus volúmenes con Browse.
 - Copia: el Portainer de prueba migra la base de la versión anterior y lista los usuarios y equipos originales.
+
+![Contenedor de gitops con nginx 1.28](img/gitops-actualizado.png "GitOps: al cambiar la versión en Git, Portainer actualizó el contenedor solo.")
+
+![Portainer con el usuario alumno1](img/alumno-ve-su-stack.png "Con roles, alumno1 ve su stack y ninguno más.")
+
+![El navegador pide usuario y contraseña](img/access-list.png "La Access List de npm pide credenciales antes de llegar a la aplicación.")
 
 ## Resultado
 Portainer funcionando en un subdominio con HTTPS válido, sin puertos expuestos, administrando dos servidores Docker desde una sola interfaz, con usuarios con permisos limitados, copias hechas y una restauración que se ha probado de verdad.

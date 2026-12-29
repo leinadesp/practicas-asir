@@ -1,5 +1,6 @@
 # P8. Bastionado con MariaDB
 <!-- etiquetas: MariaDB, TLS, roles, auditoría, copias, restic, Docker -->
+<!-- temas: bd, seguridad, docker -->
 
 ## Objetivo
 Instalar una base de datos y dejarla segura para producción: menos superficie de ataque, cifrado, permisos por roles, auditoría y copias de seguridad que se hayan restaurado de verdad.
@@ -86,6 +87,10 @@ server_audit_file_path = /var/log/mysql/audit.log
 
 Los accesos denegados no salen en el log de errores, sino en la auditoría como `FAILED_CONNECT` (códigos 1045, 1044 y 1142).
 
+![Variables de sesión: TLSv1.3](img/tls-negociado.png "La conexión negocia TLS 1.3.")
+
+![DELETE command denied](img/delete-denegado.png "Mínimo privilegio: este usuario puede leer, pero no borrar.")
+
 ## Copias de seguridad
 | | `backup.py` (lógica) | `mariadb-backup` (física) | `restic` |
 |---|---|---|---|
@@ -98,6 +103,8 @@ Los accesos denegados no salen en el log de errores, sino en la auditoría como 
 - La copia lógica comprueba el **SHA-256** antes de restaurar y se programa con un *timer* de systemd con `Persistent=true`, que la lanza al encender si la máquina estaba apagada.
 - La copia sale a otro servidor con una **clave SSH propia** y la opción `restrict` (sin terminal, reenvíos ni agente). Una tarea automática no debe usar la clave personal.
 - Con `restic`, de un volcado de 22,3 MiB solo se subieron 1,03 MiB. **Sin la contraseña del repositorio no se recupera nada.**
+
+![Borrado de tres filas, restauración y recuento](img/copia-y-restauracion.png "La copia, probada de verdad: se borran tres filas, se restaura y vuelven las 26.")
 
 ## Optimización y triggers
 ```sql
@@ -115,6 +122,8 @@ EXPLAIN SELECT ... ;      -- type=ALL recorre toda la tabla; ref y range usan í
 - El puerto se publica como `127.0.0.1:3306:3306`: Docker se salta el cortafuegos del equipo con `0.0.0.0`.
 - No hay TLS dentro del contenedor, así que las cuentas no llevan `REQUIRE SSL` y se acceden con un túnel SSH.
 - Los datos van en un **volumen**: sin él, se pierden al borrar el contenedor.
+
+![Panel de Duplicati con la copia programada](img/duplicati.png "Duplicati: copia cifrada y programada desde una web.")
 
 ## Problemas y soluciones
 | Problema | Causa | Solución |

@@ -1,5 +1,6 @@
 # P11. El misterio de la Cripta Digital
 <!-- etiquetas: WebDAV, Apache, MariaDB, túneles SSH, CTF, Python -->
+<!-- temas: web, ssh, bd -->
 
 ## Objetivo
 Un mini-CTF de sistemas: montar un servidor **WebDAV** con autenticación, resolver retos con comandos WebDAV, auditar y endurecer el servidor, y llegar a una base de datos que no está expuesta a Internet usando **túneles SSH**.
@@ -123,6 +124,10 @@ Host tunel-bd
 - `grep "PROPFIND\|MKCOL\|LOCK\|PUT" access.log` muestra qué hizo cada usuario. El registro va en **UTC**.
 - Con el túnel abierto, un script de Python con **PyMySQL** consulta la base y, con **PySocks**, lo hace también por el proxy SOCKS5. DBeaver conecta a `127.0.0.1` y un `DELETE` da el error **1142**.
 - Cada consulta del script queda en un registro local y en la tabla de registro de la base de datos.
+
+![delete y put fallan con 423 Locked](img/archivo-bloqueado.png "Un archivo bloqueado con LOCK: nadie más puede borrarlo ni sustituirlo (423).")
+
+![mkcol y put fallan con 403 Forbidden](img/usuario-sin-permiso.png "Tras endurecer, un usuario normal lee, pero no escribe (403).")
 
 ## Resultado
 La base de datos nunca se expone a Internet y se consulta desde el PC por el túnel. El servidor WebDAV deja rastro de cada operación en el registro.

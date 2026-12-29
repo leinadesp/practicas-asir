@@ -1,5 +1,6 @@
 # P2. Configuración de red
 <!-- etiquetas: ip, systemd-networkd, NetworkManager, ufw, firewalld -->
+<!-- temas: redes, seguridad -->
 
 ## Objetivo
 Repasar la red en Linux con dos máquinas de familias distintas (Debian y Rocky), configurarla de forma temporal y permanente, y poner un cortafuegos en cada una.
@@ -101,6 +102,12 @@ Los dos acaban generando reglas de `nftables` en el kernel.
 - `ip a`, `ip r` y `resolvectl status` tras cada cambio, y un `ping` por nombre para confirmar el DNS.
 - Reiniciar la máquina para comprobar que la configuración **persistente** sigue ahí y la volátil no.
 - Cortafuegos: `python3 -m http.server 8080` en una máquina y `curl` desde la otra, con el puerto cerrado (falla) y abierto (responde).
+
+![curl termina por tiempo agotado](img/cortafuegos-corta.png "Con el puerto cerrado en ufw, la petición se queda esperando hasta agotar el tiempo.")
+
+![ufw allow 8080/tcp y ufw status numbered](img/ufw-regla-abierta.png "La regla que lo abre, y el listado numerado de ufw.")
+
+![gping comparando la latencia de dos servidores DNS](img/gping.png "gping dibuja la latencia: aquí, dos servidores DNS públicos a la vez.")
 
 ## Resultado
 Dos máquinas con red persistente y dos perfiles intercambiables con un solo comando, y un cortafuegos que bloquea el servicio de prueba hasta que se abre su puerto.

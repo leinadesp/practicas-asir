@@ -59,6 +59,8 @@ sudo dpkg -i *.deb                            # dependencias y Webmin a la vez
 
 Webmin se abre desde el navegador con la IP del servidor y su puerto; por defecto escucha en el 10000 con HTTPS (`https://IP_DEL_SERVIDOR:10000`).
 
+![dpkg avisa de dependencias sin instalar](img/faltan-dependencias.png "dpkg no resuelve dependencias: solo dice cuáles faltan.")
+
 ## Problemas y soluciones
 | Problema | Causa | Solución |
 |---|---|---|
@@ -71,6 +73,8 @@ Webmin se abre desde el navegador con la IP del servidor y su puerto; por defect
 - Tras `dpkg -i *.deb` se instalan las dependencias y Webmin.
 - Desde el navegador del anfitrión, con la IP del servidor, carga Webmin.
 - Las instantáneas permiten volver al estado anterior.
+
+![Panel de Webmin](img/panel-webmin.png "Webmin funcionando, abierto desde el navegador.")
 
 ## Resultado
 Webmin instalado y funcionando en Ubuntu Server 24.04 sin usar repositorios, con sus dependencias descargadas y reinstaladas.

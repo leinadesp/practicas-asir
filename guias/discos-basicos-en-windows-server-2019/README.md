@@ -69,6 +69,8 @@ No hay comandos: todo se hace en el Administrador de discos de Windows.
 - En el Administrador de discos, la partición 2 aparece repartida en zonas no contiguas tras la conversión a dinámico.
 - En Ubuntu, con el disco montado, se comprueba el contenido: las tres carpetas creadas.
 
+![Disco dinámico con Part 2 en tres trozos](img/particion-repartida.png "El disco ya es dinámico: Part 2 ocupa tres trozos no contiguos.")
+
 ## Resultado
 El disco pasó de básico a dinámico y de nuevo a básico con una sola partición, y su contenido se comprobó desde Ubuntu Desktop.
 

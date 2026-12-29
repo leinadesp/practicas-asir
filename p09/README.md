@@ -1,5 +1,6 @@
 # P9. Docker en instancias OCI
 <!-- etiquetas: Oracle Cloud, OCI, Docker, Compose, nginx, SSH -->
+<!-- temas: nube, docker, web -->
 
 ## Objetivo
 Llevar a una instancia de Oracle Cloud lo que antes se hacía con máquinas virtuales (acceso, red, instancia, SSH con clave) y desplegar encima un servidor web con Docker y Docker Compose.
@@ -57,6 +58,8 @@ El reintento de la instancia que falta, desde la propia instancia, sin guardar c
 - **Always Free:** hasta 4 OCPU y 24 GB en la serie A1, pero el límite real de esta cuenta era 2 núcleos y 12 GB.
 - **YAML:** sangría con espacios (nunca tabuladores), pares `clave: valor` y listas con `-`.
 
+![permission denied al usar docker ps](img/sin-grupo-docker.png "Sin pertenecer al grupo docker, el usuario no llega al socket.")
+
 ## Problemas y soluciones
 | Problema | Causa | Solución |
 |---|---|---|
@@ -71,6 +74,8 @@ El reintento de la instancia que falta, desde la propia instancia, sin guardar c
 - `http://IP_DEL_SERVIDOR` muestra «Welcome to nginx!».
 - `groups` incluye `docker` y `docker ps` funciona sin `sudo`.
 - El registro del script de reintento muestra «Sin capacidad» hasta que se crea.
+
+![Welcome to nginx](img/nginx-servido.png "El contenedor de nginx, visto desde Internet.")
 
 ## Resultado
 Un servidor web nginx accesible desde Internet, desplegado con Docker, en una instancia a coste cero.

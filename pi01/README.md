@@ -206,6 +206,10 @@ site:
 
 Los datos se contrastaron en las webs oficiales de cada herramienta el 22-11-2026, y pueden cambiar.
 
+![GitBook publicado](img/gitbook-publicado.png "La documentación publicada en GitBook, a partir de los Markdown del repositorio.")
+
+![Nota de Trilium con un diagrama](img/trilium-diagrama.png "La bitácora en Trilium, con el diagrama dentro de la nota.")
+
 ## Ampliación: IA al sistema de documentación (anexo)
 **Enunciado de la ampliación:** indicar cómo unir Obsidian y Trilium con una IA, con o sin MCP. Todo lo que sigue se ejecutó en el entorno real (portátil con Windows 11, Claude Desktop, Node.js v22 y Trilium 0.108.0 en sauron) entre el 17 y el 18 de diciembre de 2026.
 

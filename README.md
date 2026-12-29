@@ -1,6 +1,8 @@
-# Prácticas de 2º de ASIR
+# Prácticas de ASIR
 
-Resumen corto de lo que voy haciendo en 2º de ASIR, en tres bloques: las prácticas de **S&S&S** (Servicios en Red, Seguridad y Sistemas gestores de bases de datos, tres asignaturas de segundo que se dan como una sola), el proyecto intermodular (**PI**) y las guías de Implantación de Sistemas Operativos (**ISO**).
+**La web:** https://danielcastilla.es/practicas/ (copia temporal en https://leinadesp.github.io/SSS/)
+
+Resumen corto de lo que voy haciendo en ASIR, en tres bloques: las prácticas de **S&S&S** (Servicios en Red, Seguridad y Sistemas gestores de bases de datos, tres asignaturas de segundo que se dan como una sola), el proyecto intermodular (**PI**) y las guías de Implantación de Sistemas Operativos (**ISO**).
 
 No son las prácticas enteras, pero tampoco un resumen de dos líneas. Cada práctica tiene su propia página con un diagrama de cómo funciona, lo que hice, los comandos y la configuración clave, los problemas que me encontré y cómo los resolví, cómo lo comprobé, el resultado, lo que aprendí y las preguntas que pueden salir.
 
@@ -37,11 +39,15 @@ La documentación del proyecto intermodular tiene su propio repositorio, que es 
 
 ## Material de apoyo
 
-Dos páginas que juntan lo que se repite en varias prácticas.
+Páginas que juntan lo que se repite en varias prácticas o las completan.
 
 | Tema | De qué trata |
 |---|---|
 | [Túneles SSH](extras/tuneles/README.md) | Túnel local, remoto y dinámico, sus parámetros y cómo dejarlos funcionando |
+| [Termius: dar de alta a un usuario con llave](extras/termius/README.md) | Alta de un usuario nuevo por SSH: contraseña temporal, llave ED25519 generada con Termius y Termius Pro para estudiantes |
+| [Nginx Proxy Manager](extras/npm/README.md) | Publicar servicios con dominio y HTTPS, certificados y Access Lists |
+| [Uptime Kuma](extras/uptime-kuma/README.md) | Vigilar servicios y recibir avisos cuando se caen |
+| [osTicket](extras/osticket/README.md) | El recorrido de una incidencia, de abrirla a cerrarla |
 | [Aplicar cambios sin reiniciar](extras/cambios/README.md) | Cómo se aplica y dónde se guarda cada configuración de las prácticas |
 
 ## ISO: Implantación de Sistemas Operativos
@@ -58,3 +64,14 @@ Guías de la asignatura, que son las entradas del antiguo blog de danielcastilla
 ## Sobre la numeración
 
 La profesora ha renumerado las prácticas varias veces durante el curso, y alguna se dejó en pausa. Aquí uso la **numeración actual**, que es la de los títulos de las entregas. Si ves que una práctica se llamó de otra forma antes, es por eso.
+
+## Cómo se genera la web
+
+```bash
+pip install markdown pygments
+python3 web/build.py        # deja la web en _sitio/
+```
+
+El contenido de `_sitio/` se copia a la carpeta `practicas/` de danielcastilla.es. Cada página sale de su `README.md`; las capturas van en una carpeta `img/` a su lado.
+
+Para añadir una guía de primero basta con crear `guias/NOMBRE/README.md`, con la asignatura bajo el título: `<!-- asignatura: ISO -->` (también PAR, GBD, FH o LM).

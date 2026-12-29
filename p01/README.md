@@ -1,5 +1,6 @@
 # P1. Llaves SSH
 <!-- etiquetas: SSH, RSA, Debian, PostgreSQL -->
+<!-- temas: ssh, bd -->
 
 ## Objetivo
 Preparar un servidor Linux al que solo se pueda entrar por SSH con llave, sin contraseña, y dejar instalado PostgreSQL en local.
@@ -85,6 +86,10 @@ sshd -t && systemctl restart ssh
 - Sin llave: `Permission denied (publickey)`, y ni siquiera pregunta la contraseña.
 - Con llave: entra directamente, y `ssh -v` muestra que el servidor acepta la llave.
 - PostgreSQL: `pg_lsclusters` muestra el clúster 17 *online* en el 5432, y `ss -tlnp | grep 5432` confirma que solo escucha en `127.0.0.1` y `::1`.
+
+![Terminal: sin llave, Permission denied; con la llave, entra](img/acceso-solo-con-llave.png "El mismo usuario sin llave y con ella: primero lo rechaza, después entra.")
+
+![Terminal con pg_lsclusters y ss al parar y arrancar PostgreSQL](img/postgresql-escucha.png "PostgreSQL al pararlo y arrancarlo: el puerto 5432 desaparece y vuelve, siempre solo en local.")
 
 ## Resultado
 Un servidor al que solo se entra con llave y con PostgreSQL 17 activo, escuchando únicamente en local.

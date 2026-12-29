@@ -1,5 +1,6 @@
 # P12. SRI & SAD, qué bonita unión
 <!-- etiquetas: Docker, Compose, Nginx Proxy Manager, Let's Encrypt, certbot, Apache, nginx, WebDAV, Dockerfile, Docker Hub, osTicket, Uptime Kuma -->
+<!-- temas: web, docker, seguridad -->
 
 > **Estado:** práctica terminada. Están hechos todos los puntos, del 1 al 15, más la publicación con dominio de mis propias imágenes.
 
@@ -448,6 +449,10 @@ Antes de cualquier comando de borrado (`rm`, `rmi`, `volume rm`, `prune`, `down 
 - **Docker:** `docker ps`, `docker port`, `docker inspect` y `docker history` para ver puertos, redes y capas.
 - **Docker Hub:** borrar contenedor e imágenes locales y volver a lanzar; la imagen se descarga sola.
 - **npm:** `nslookup` de los subdominios, host en estado *Online*, candado en el navegador y rechazo de conexión al puerto 81 cerrado.
+
+![Tres Proxy Hosts en Nginx Proxy Manager](img/npm-hosts.png "Los tres servicios detrás de npm, cada uno con su certificado.")
+
+![Lista de tickets abiertos en osTicket](img/osticket-cola.png "osTicket con el primer ticket de prueba en la cola.")
 
 ## Resultado
 Dos formas de publicar el mismo tipo de servicio, comparadas en la práctica: a mano con nginx y certbot, y con npm, que pide y renueva certificados desde su panel. Imágenes propias publicadas en Docker Hub (`web-propia`, `apache-php`, `debian-php` y `lamp`) y servicios de monitorización y tickets con HTTPS.

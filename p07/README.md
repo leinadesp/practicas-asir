@@ -1,5 +1,6 @@
 # P7. Guacamole con Docker en OCI
 <!-- etiquetas: Docker, Compose, Guacamole, OCI, túnel SSH -->
+<!-- temas: nube, docker, ssh -->
 
 ## Objetivo
 Desplegar Apache Guacamole con Docker Compose en una instancia de Oracle Cloud y llegar al panel **solo por un túnel SSH**, sin exponer ningún puerto web a Internet.
@@ -76,6 +77,10 @@ docker exec guacd getent hosts destino-ssh       # devuelve la IP: guacd sí lle
 - La lista de seguridad de OCI solo abre el 22 a Internet; el 8080 no aparece.
 - Con el túnel abierto, el panel carga en `http://localhost:8080/guacamole`.
 - El aislamiento de redes se comprobó con los dos `getent` de arriba.
+
+![El navegador no puede acceder a la IP pública](img/desde-fuera-no-entra.png "Sin túnel, por la IP pública: el puerto 8080 no responde.")
+
+![Panel de Guacamole con la conexión Destino SSH](img/por-el-tunel.png "Con el túnel, en localhost: el panel y la conexión al destino aislado.")
 
 ## Resultado
 Un Guacamole accesible solo a través del puerto 22 del servidor, con un destino SSH aislado en otra red de Docker.

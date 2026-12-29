@@ -142,6 +142,8 @@ Comprobación final: `pvscan` enseña tres volúmenes físicos con 17,99 GiB en 
 - **Datos:** la imagen copiada se veía en el explorador de archivos, dentro de `/datos`.
 - **Tras ampliar:** `lsblk` mostró el tercer disco dentro del grupo, `pvscan` sumó 17,99 GiB, `df -h` indicó 18 GB y la imagen seguía en su sitio.
 
+![Salida de ntfsresize](img/ntfsresize.png "El último paso al ampliar: desmontar, crecer el sistema de archivos y volver a montar.")
+
 ## Resultado
 Un volumen NTFS de 12 GB hecho con dos discos, montado de forma permanente en `/datos`, que se amplió a 18 GB añadiendo un tercer disco, sin perder ningún dato y sin reformatear.
 

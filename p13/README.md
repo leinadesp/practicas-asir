@@ -1,5 +1,6 @@
 # P13. Seguridad perimetral en OCI. Router Linux
 <!-- etiquetas: iptables, Security List, OCI, Docker, nginx, router Linux, NAT, DNAT, SNAT, DMZ, VMware, tcpdump, Wireshark, DHCP, DNS, balanceador de carga, hashlimit, ifupdown -->
+<!-- temas: redes, seguridad, nube -->
 
 > **Estado:** terminada. El ejercicio 1 (OCI) y el ejercicio 2 (router en VMware) funcionan, y el router se ha comprobado en el aula con la red del centro. La última versión añade capturas con Wireshark, `dhclient`, DNS, un balanceador de carga 75/25, un límite de ancho de banda para la LAN y reglas que se añaden y se quitan con la tarjeta (`pre-up` y `post-down`).
 
@@ -631,6 +632,10 @@ Sobre `DROP` frente a `REJECT`: `DROP` no contesta, por lo que el ping bloqueado
 - **Límite de ancho de banda:** la subida pasa de unos 46 Mbit/s a unos 1,14 Mbit/s con la regla, y los contadores de `FORWARD` muestran los paquetes descartados.
 - **`pre-up` y `post-down`:** con la tarjeta levantada el ping a DevOps falla; con ella caída, funciona. Con los scripts globales la regla aparece una sola vez.
 - **Docker en DevOps:** con `docker compose down` desaparecen la red, el puente y los `veth`; con `up -d` se crean de nuevo, con otro identificador de puente. `ip -br a` e `iptables -t nat -L DOCKER -n` lo muestran.
+
+![Ping con 100% de pérdida](img/ping-bloqueado.png "La salida ICMP, bloqueada en el servidor de la nube.")
+
+![curl: 200, BLOQUEADO y 200](img/destino-bloqueado.png "La misma petición sin la regla, con ella y al quitarla.")
 
 ## Resultado
 El ejercicio 1 queda cerrado: la web se sirve en el 8888, el ping está prohibido y las reglas aguantan el reinicio. El ejercicio 2 funciona en casa y en el aula: la LAN y la DMZ salen a Internet, desde fuera solo se llega a los cuatro puertos con DNAT, por las dos IP de la WAN, y la DMZ no responde al ping. La web de la DMZ muestra los datos de la conexión con SSI.

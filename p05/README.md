@@ -1,5 +1,6 @@
 # P5. Apache Guacamole y Cockpit
 <!-- etiquetas: Guacamole, Tomcat, MariaDB, Cockpit, SSH -->
+<!-- temas: ssh, web, bd -->
 
 ## Objetivo
 Instalar a mano Apache Guacamole, una pasarela para llegar por el navegador a otras máquinas por SSH, RDP o VNC, y probar Cockpit como otra solución de administración web.
@@ -70,6 +71,10 @@ mysql-ssl-mode: disabled          # conexión local; con TLS y certificado propi
 
 El prefijo `00-` importa: sshd conserva el primer valor que lee de cada directiva. En un entorno real sería mejor dejar las contraseñas desactivadas y pegar la llave privada en la propia conexión.
 
+![Formulario de acceso de Apache Guacamole](img/guacamole-login.png "La entrada a Guacamole, ya servida por Tomcat.")
+
+![Terminal de leia dentro del navegador](img/terminal-en-navegador.png "La terminal de leia, abierta desde el navegador.")
+
 ## Cockpit, la otra solución
 Interfaz web para administrar el servidor donde está instalada. Usa los usuarios reales del sistema (PAM), va por HTTPS en el puerto 9090 y se activa por socket de systemd: el servicio solo arranca cuando alguien entra.
 
@@ -84,6 +89,8 @@ firewall-cmd --permanent --add-service=cockpit ; firewall-cmd --reload
 | Objetivo | Llegar a muchas máquinas desde un punto | Administrar el servidor donde está |
 | Usuarios | Propios, en base de datos | Los del sistema (PAM) |
 | Instalación | Compleja: `guacd`, Tomcat y base de datos | Un paquete y un servicio |
+
+![Visión global de Cockpit](img/cockpit.png "Cockpit en Rocky: estado y uso de la máquina, sin instalar nada en el cliente.")
 
 ## Cómo lo comprobé
 - `ss -tlpn` para ver `guacd` en el 4822 y Tomcat en el 8080.

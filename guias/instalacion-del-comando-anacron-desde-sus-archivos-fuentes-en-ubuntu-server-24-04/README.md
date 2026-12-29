@@ -65,6 +65,8 @@ La corrección del error de `make`, en `gregor.c`:
 | Muchos avisos al compilar | Son *warnings*, no errores | Ninguna: no impiden la instalación |
 | No hay servidor SSH | La instantánea inicial no lo tenía | Instalar `openssh-server` |
 
+![Línea const int isleap en gregor.c](img/error-en-gregor.png "La línea que impedía compilar: hay que quitar const.")
+
 ## Cómo lo comprobé
 - `anacron -V` muestra los cambios hechos en `main.c`, así que el programa que se ejecuta es el compilado.
 - `man anacron` muestra el texto añadido en `anacron.8`: es la prueba de que la modificación de las fuentes se copió al sistema durante `sudo make install`.
