@@ -1,6 +1,6 @@
 # Prácticas de ASIR
 
-**La web:** https://danielcastilla.es/practicas/ (copia temporal en https://leinadesp.github.io/SSS/)
+**La web:** https://danielcastilla.es/practicas/ (copia temporal en https://leinadesp.github.io/practicas-asir/)
 
 Resumen corto de lo que voy haciendo en ASIR, en tres bloques: las prácticas de **S&S&S** (Servicios en Red, Seguridad y Sistemas gestores de bases de datos, tres asignaturas de segundo que se dan como una sola), el proyecto intermodular (**PI**) y las guías de Implantación de Sistemas Operativos (**ISO**).
 

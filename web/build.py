@@ -83,7 +83,7 @@ WEB = RAIZ / "web"
 PLANTILLA_REPO = "https://github.com/TU_USUARIO/TU_REPOSITORIO"
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--repo", default="https://github.com/leinadesp/SSS", help="URL del repositorio de GitHub")
+ap.add_argument("--repo", default="https://github.com/leinadesp/practicas-asir", help="URL del repositorio de GitHub")
 ap.add_argument("--salida", default=str(RAIZ / "_sitio"), help="carpeta de salida")
 ap.add_argument("--base", default="/practicas/", help="ruta donde se publica: / o, dentro de otra web, /practicas/")
 ap.add_argument("--dominio", default="danielcastilla.es", help="dominio de la web, para el QR")

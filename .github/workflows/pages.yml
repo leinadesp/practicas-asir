@@ -1,4 +1,4 @@
-# Copia de la web en https://leinadesp.github.io/SSS/ (la principal es danielcastilla.es/practicas/).
+# Copia de la web en https://leinadesp.github.io/practicas-asir/ (la principal es danielcastilla.es/practicas/).
 # Temporal, hasta finales de febrero de 2027: después, borrar este fichero y despublicar en Settings > Pages.
 name: Publicar web
 
@@ -26,7 +26,7 @@ jobs:
           python-version: "3.12"
       - run: pip install markdown pygments
       - name: Generar la web
-        run: python3 web/build.py --base /SSS/ --dominio leinadesp.github.io
+        run: python3 web/build.py --base /practicas-asir/ --dominio leinadesp.github.io
       - name: Comprobar que hay web generada
         run: ls -la _sitio | head -20
       - uses: actions/upload-pages-artifact@v4
