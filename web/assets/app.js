@@ -1,5 +1,6 @@
 /* =====================================================================
-   app.js  -  Versión 2.0   Sin librerías.
+   app.js  -  Versión 2.1   Sin librerías.
+   v2.1 (29-12-2026): los diagramas se ven a tamaño legible y se pueden ampliar.
    1 copiar código, 2 tema claro/oscuro y diagramas, 3 cajón del índice,
    4 panel de parcheo de la portada, 5 buscador, 6 índice de la página, 7 repaso.
    ===================================================================== */
@@ -27,19 +28,73 @@
     return raiz.dataset.tema ? raiz.dataset.tema === "oscuro" : matchMedia("(prefers-color-scheme: dark)").matches;
   };
   var diagramas = $$("pre.mermaid");
-  diagramas.forEach(function (d) { d.dataset.fuente = d.textContent; });
+  diagramas.forEach(function (d) {
+    d.dataset.fuente = d.textContent;
+    // Un marco por diagrama, para que «Ampliar» no se mueva al desplazarlo
+    var marco = document.createElement("div"), boton = document.createElement("button");
+    marco.className = "diagrama"; d.parentNode.insertBefore(marco, d); marco.appendChild(d);
+    boton.type = "button"; boton.className = "ampliar"; boton.textContent = "Ampliar"; boton.hidden = true;
+    boton.addEventListener("click", function () { ampliar(d); }); marco.appendChild(boton);
+  });
+  // Tamaño natural: letra de 16 px. Se reduce hasta CABE para que quepa entero;
+  // si haría falta más, se queda en MINIMO y se desplaza de lado
+  var CABE = 0.75, MINIMO = 0.85;
+  var ancho = function (d) { var v = $("svg", d); return v && v.viewBox.baseVal ? v.viewBox.baseVal.width : 0; };
+  var hueco = function (d) { var e = getComputedStyle(d); return d.clientWidth - parseFloat(e.paddingLeft) - parseFloat(e.paddingRight); };
+  var escala = function (d) {
+    var v = $("svg", d), w = ancho(d);
+    if (!w) return;
+    v.style.maxWidth = "none"; v.style.height = "auto";
+    var k = Math.min(1, hueco(d) / w);
+    v.style.width = Math.floor(w * (k < CABE ? MINIMO : k)) + "px";
+    d.nextSibling.hidden = false;
+  };
+  var pinta = function (lista) {
+    lista.forEach(function (x) { x[0].removeAttribute("data-processed"); x[0].textContent = x[1]; });
+    return mermaid.run({ nodes: lista.map(function (x) { return x[0]; }), suppressErrors: true });
+  };
+  var visor = null;
+  var ampliar = function (d) {
+    if (!visor) {
+      visor = document.createElement("dialog"); visor.className = "visor"; visor.setAttribute("aria-label", "Diagrama ampliado");
+      visor.innerHTML = '<button type="button">Cerrar</button><div class="lienzo"></div>';
+      $("button", visor).addEventListener("click", function () { visor.close(); });
+      visor.addEventListener("click", function (e) { if (e.target === visor) visor.close(); });
+      visor.addEventListener("close", function () { $(".lienzo", visor).textContent = ""; });
+      document.body.appendChild(visor);
+    }
+    var c = $("svg", d).cloneNode(true), l = $(".lienzo", visor), v = c.viewBox.baseVal;
+    l.replaceChildren(c); visor.showModal();
+    // Llena la pantalla, entre el tamaño natural y el doble
+    var k = Math.min((l.clientWidth - 48) / v.width, (l.clientHeight - 48) / v.height);
+    c.style.maxWidth = "none"; c.style.height = "auto"; c.style.width = Math.round(v.width * Math.max(1, Math.min(2, k))) + "px";
+  };
   var dibujar = function () {
     if (!diagramas.length || !window.mermaid) return;
     var o = oscuro(), tinta = o ? "#e3eaed" : "#17222b", caja = o ? "#2d3b45" : "#e5ebee", borde = o ? "#7f929e" : "#52616c", fondo = o ? "#222e37" : "#ffffff";
-    diagramas.forEach(function (d) { d.removeAttribute("data-processed"); d.textContent = d.dataset.fuente; });
     mermaid.initialize({ startOnLoad: false, theme: "base", securityLevel: "loose", themeVariables: {
       darkMode: o, background: fondo, primaryColor: caja, primaryTextColor: tinta, primaryBorderColor: borde, lineColor: borde,
       secondaryColor: fondo, tertiaryColor: fondo, clusterBkg: fondo, clusterBorder: borde, edgeLabelBackground: fondo,
       noteBkgColor: o ? "#4a4120" : "#fbeebb", noteTextColor: tinta, noteBorderColor: borde, actorBkg: caja, actorBorder: borde, actorTextColor: tinta,
       signalColor: borde, signalTextColor: tinta, labelBoxBkgColor: caja, labelTextColor: tinta, textColor: tinta, titleColor: tinta,
       fontFamily: "Archivo, Segoe UI, sans-serif" } });
-    mermaid.run({ nodes: diagramas });
+    // Los horizontales que no caben se dibujan de arriba abajo; se queda la forma que se lea más grande
+    pinta(diagramas.map(function (d) { return [d, d.dataset.fuente]; })).then(function () {
+      var girar = diagramas.filter(function (d) {
+        d.dataset.w = ancho(d); return /^\s*(flowchart|graph) LR/.test(d.dataset.fuente) && ancho(d) > hueco(d);
+      });
+      if (!girar.length) return;
+      return pinta(girar.map(function (d) { return [d, d.dataset.fuente.replace(/(flowchart|graph) LR/, "$1 TB")]; })).then(function () {
+        var volver = girar.filter(function (d) { return ancho(d) >= +d.dataset.w; });
+        if (volver.length) return pinta(volver.map(function (d) { return [d, d.dataset.fuente]; }));
+      });
+    }).then(function () { diagramas.forEach(escala); });
   };
+  var previo = innerWidth, espera;
+  addEventListener("resize", function () {
+    if (innerWidth === previo) return;
+    previo = innerWidth; clearTimeout(espera); espera = setTimeout(dibujar, 250);
+  });
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(dibujar);
   $(".tema").addEventListener("click", function () {
     raiz.dataset.tema = oscuro() ? "claro" : "oscuro";
